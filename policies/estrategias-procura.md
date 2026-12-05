@@ -81,7 +81,7 @@ El proyectista eligió el producto; **debe respetarse**. El trabajo está en que
 3. Fijar **precio de referencia y techo** desde el histórico (`subastas_inversas`).
 4. Definir las **reglas** antes de invitar: tipo (abierta o cerrada), duración, decremento mínimo, criterio de adjudicación, condiciones mínimas homologadas (plazo, crédito, pedido mínimo, reposición), confidencialidad. Las aprueba una persona (P21).
 5. Invitar solo proveedores homologados.
-6. **La subasta la conduce una persona o una plataforma externa.** El sistema prepara y analiza; no negocia ni ejecuta rondas. La exportación de ofertas entra como ingreso `portal_otro` y pasa por el guardián (`subasta_ofertas`).
+6. **La subasta la conduce una persona o una plataforma externa.** El sistema prepara el kit de conducción (`templates/kit-conduccion-subasta.md`) y analiza; no negocia ni ejecuta rondas. Sin conductor asignado y kit preparado la subasta no avanza (P25). La exportación de ofertas entra como ingreso `portal_otro` y pasa por el guardián (`subasta_ofertas`).
 7. Revisar anomalías: oferta muy por debajo del histórico, ofertas idénticas o patrones sospechosos (P20).
 8. Homologar al ganador, Decision Record y acuerdo de suministro con lista de precios (`acuerdos_marco` + `acuerdo_marco_items`).
 9. Retroalimentación a los participantes y volumen estimado veraz: mantiene la relación sana.

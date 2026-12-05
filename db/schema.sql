@@ -307,7 +307,9 @@ create table subastas_inversas (
   reglas jsonb,                                             -- tipo, duración, decremento mínimo, criterio de adjudicación, condiciones mínimas
   reglas_aprobadas_por text, reglas_aprobadas_en timestamptz,
   plataforma text, conducida_por text, inicio timestamptz, fin timestamptz,
-  check (estado = 'PREPARACION' or (reglas_aprobadas_por is not null and precio_referencia_total is not null))   -- P21
+  kit_preparado_en timestamptz, kit_url text,               -- kit de conducción (templates/kit-conduccion-subasta.md)
+  check (estado = 'PREPARACION' or (reglas_aprobadas_por is not null and precio_referencia_total is not null)),   -- P21
+  check (estado in ('PREPARACION','APROBADA') or (conducida_por is not null and kit_preparado_en is not null))    -- P25
 );
 create table subasta_invitados (
   subasta_id uuid references subastas_inversas(id) on delete cascade,
@@ -336,3 +338,98 @@ create table criterios_aprendidos (
 );
 
 -- Seguridad: activar RLS en todas las tablas antes de dar acceso a más usuarios.
+
+-- =====================================================================
+-- Flujo de crédito por proveedor (P22–P24). Lo cargan finanzas/logística en el libro compartido
+-- (ver templates/libro-credito-proveedores.md); el agente analista-credito lo sincroniza aquí.
+-- Confidencial: nunca se comparte con proveedores sin aprobación humana.
+-- =====================================================================
+create type movimiento_credito as enum ('consumo','liberacion');
+
+create table parametros_credito (
+  clave text primary key, valor numeric not null, descripcion text
+);
+insert into parametros_credito values
+  ('umbral_alerta', 0.85, 'Fracción de uso de la línea que dispara alerta RIESGO; también margen de seguridad al recomendar incremento');
+
+create table credito_flujo (                                 -- consumo y liberación de la línea, por proyecto y mes
+  id uuid primary key default gen_random_uuid(),
+  proveedor_id uuid not null references proveedores(id),
+  proyecto_id uuid references proyectos(id),
+  moneda text not null default 'PEN',
+  mes date not null check (mes = date_trunc('month', mes)::date),   -- primer día del mes
+  movimiento movimiento_credito not null,
+  monto numeric not null check (monto > 0),
+  estado text not null default 'PROYECTADO'
+    check (estado in ('PROPUESTO','PROYECTADO','COMPROMETIDO','CERRADO','ANULADO')),
+  concepto text, fuente text, actualizado_por text, actualizado_en timestamptz default now()
+);
+-- PROPUESTO = proyecto en evaluación que aún no entra; permite ver el efecto antes de aprobarlo.
+create index on credito_flujo (proveedor_id, moneda, mes);
+
+create view v_credito_proyeccion as                          -- utilizado/disponible proyectado por mes
+with base as (select * from v_credito_disponible),
+meses as (
+  select b.proveedor_id, b.moneda, b.monto_aprobado, b.saldo_utilizado,
+         generate_series(
+           (date_trunc('month', b.fecha_corte) + interval '1 month')::date,
+           greatest((date_trunc('month', b.fecha_corte) + interval '11 months')::date,
+                    coalesce((select max(f.mes) from credito_flujo f
+                              where f.proveedor_id = b.proveedor_id and f.moneda = b.moneda), date '1900-01-01')),
+           interval '1 month')::date as mes
+  from base b
+),
+mov as (
+  select proveedor_id, moneda, mes,
+    sum(case movimiento when 'consumo' then monto else -monto end) as neto,
+    sum(case movimiento when 'consumo' then monto else -monto end) filter (where estado <> 'PROPUESTO') as neto_sin_propuestos,
+    coalesce(sum(monto) filter (where movimiento = 'consumo'), 0)    as consumo,
+    coalesce(sum(monto) filter (where movimiento = 'liberacion'), 0) as liberacion
+  from credito_flujo where estado <> 'ANULADO'
+  group by proveedor_id, moneda, mes
+),
+acum as (
+  select m.proveedor_id, m.moneda, m.mes, m.monto_aprobado,
+         coalesce(x.consumo, 0) as consumo, coalesce(x.liberacion, 0) as liberacion,
+         m.saldo_utilizado + sum(coalesce(x.neto, 0)) over w as utilizado_proyectado,
+         m.saldo_utilizado + sum(coalesce(x.neto_sin_propuestos, 0)) over w as utilizado_sin_propuestos
+  from meses m left join mov x using (proveedor_id, moneda, mes)
+  window w as (partition by m.proveedor_id, m.moneda order by m.mes)
+)
+select proveedor_id, moneda, mes, monto_aprobado, consumo, liberacion,
+       utilizado_proyectado, monto_aprobado - utilizado_proyectado as disponible_proyectado,
+       greatest(0, utilizado_proyectado - monto_aprobado) as exceso,
+       greatest(0, utilizado_sin_propuestos - monto_aprobado) as exceso_sin_propuestos,
+       case when monto_aprobado > 0 then utilizado_proyectado / monto_aprobado end as uso_pct
+from acum;
+
+create view v_alertas_credito as                             -- una fila por proveedor/moneda con riesgo o exceso
+with u as (select valor from parametros_credito where clave = 'umbral_alerta'),
+p as (
+  select v.*, (select valor from u) as umbral from v_credito_proyeccion v
+),
+r as (
+  select proveedor_id, moneda, max(monto_aprobado) as monto_aprobado, max(umbral) as umbral,
+    min(mes) filter (where exceso > 0)  as primer_mes_exceso,
+    min(mes) filter (where uso_pct >= umbral) as primer_mes_riesgo,
+    max(exceso) as exceso_maximo, max(exceso_sin_propuestos) as exceso_maximo_sin_propuestos,
+    max(utilizado_proyectado) as utilizado_pico, max(uso_pct) as uso_maximo
+  from p group by proveedor_id, moneda
+)
+select r.proveedor_id, r.moneda, r.monto_aprobado, r.primer_mes_riesgo, r.primer_mes_exceso,
+       r.exceso_maximo,
+       (select p2.mes from p p2 where p2.proveedor_id = r.proveedor_id and p2.moneda = r.moneda
+         order by p2.exceso desc, p2.mes limit 1) as mes_pico,
+       -- línea mínima para no exceder, y línea recomendada para mantener el margen del umbral
+       r.exceso_maximo as incremento_minimo,
+       greatest(0, ceil((r.utilizado_pico / r.umbral - r.monto_aprobado) / 1000) * 1000) as incremento_recomendado,
+       (select min(p3.mes) from p p3 where p3.proveedor_id = r.proveedor_id and p3.moneda = r.moneda
+          and p3.exceso = 0 and p3.mes > r.primer_mes_exceso) as mes_recuperacion,
+       (select f.proyecto_id from credito_flujo f
+         where f.proveedor_id = r.proveedor_id and f.moneda = r.moneda and f.mes = r.primer_mes_exceso
+           and f.movimiento = 'consumo' and f.estado <> 'ANULADO'
+         order by f.monto desc limit 1) as proyecto_detonante,
+       (r.exceso_maximo > 0 and r.exceso_maximo_sin_propuestos = 0) as excede_solo_por_propuestos,
+       case when r.exceso_maximo > 0 then 'EXCEDIDA' else 'RIESGO' end as nivel
+from r
+where r.exceso_maximo > 0 or r.uso_maximo >= r.umbral;

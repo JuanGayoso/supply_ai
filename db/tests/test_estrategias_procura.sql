@@ -90,6 +90,14 @@ begin
   insert into subastas_inversas(paquete_id, estado, precio_referencia_total, reglas_aprobadas_por)
     values (paq, 'APROBADA', 1000, 'Logística');
 
+  -- P25: una subasta no pasa de APROBADA sin conductor ni kit de conducción
+  begin
+    update subastas_inversas set estado = 'EJECUTADA' where paquete_id = paq;
+    raise exception 'FALLO P25: subasta ejecutada sin conductor ni kit' using errcode = 'XX999';
+  exception when check_violation then null; end;
+  update subastas_inversas set estado = 'EJECUTADA', conducida_por = 'Logística', kit_preparado_en = now()
+    where paquete_id = paq;
+
   -- P08: quien propone no aprueba
   begin
     insert into decision_records(contenido_md, propuesto_por, aprobado_por) values ('x', 'agente', 'agente');

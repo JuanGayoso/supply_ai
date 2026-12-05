@@ -16,8 +16,8 @@ desperdicio, ruta de procura, crédito disponible, consumo vs. acuerdo, brechas,
 ## Estructura
 ```
 CLAUDE.md                 ← instrucciones del CPO y flujos
-agents/*/SKILL.md         ← 7 agentes
-templates/                ← TdR (Tipo 1/Tipo 2), material a medida, ficha de material especificado, tarjeta kanban, acuerdo comercial, subasta inversa, comparativo CBA, decision record, brechas, carta feedback, registro manual
+agents/*/SKILL.md         ← 8 agentes
+templates/                ← TdR (Tipo 1/Tipo 2), material a medida, ficha de material especificado, tarjeta kanban, acuerdo comercial, subasta inversa, kit de conducción de subasta, libro de crédito de proveedores, comparativo CBA, decision record, brechas, carta feedback, registro manual
 policies/                 ← seguridad, reglas de política, config de correo Outlook, ingreso multicanal, estrategias de procura
 db/schema.sql             ← esquema Supabase
 ```

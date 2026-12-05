@@ -23,3 +23,7 @@
 | P19 | Equivalencia o sustitución de un material especificado sin aprobación del proyectista (`equivalencias_aprobadas`) | `NO_HOMOLOGADA`; solicitar aprobación documentada |
 | P20 | Oferta de subasta anormalmente baja vs. histórico (umbral configurable), ofertas idénticas o patrón sospechoso | Exigir sustento o muestras; alerta de compliance |
 | P21 | Subasta sin invitados homologados, sin reglas aprobadas o sin precio de referencia | No se inicia; permanece en `PREPARACION` |
+| P22 | Utilizado proyectado de la línea de crédito de un proveedor excede lo aprobado en algún mes (`v_alertas_credito`, nivel `EXCEDIDA`), o supera el umbral de riesgo (nivel `RIESGO`), incluyendo proyectos en evaluación (`PROPUESTO`) | Alerta a finanzas y logística con mes de superación, monto y proyecto detonante; proponer incremento (`incremento_minimo` / `incremento_recomendado`) o reprogramar entregas/plazos. Un proyecto `PROPUESTO` no pasa a `COMPROMETIDO` sin decisión de finanzas |
+| P23 | Línea de crédito sin corte reciente (más de 30 días) o flujo mensual sin actualizar | La proyección se marca no confiable; pedir actualización a finanzas antes de usarla en una negociación o en un cierre |
+| P24 | Compra o compromiso (B/D) con un proveedor sin línea de crédito registrada, o en moneda sin línea | Pedir la línea a finanzas; no asumir crédito ilimitado |
+| P25 | Subasta que pasa de `APROBADA` sin conductor asignado o sin kit de conducción preparado | Bloquear (CHECK SQL); completar el kit y asignar conductor |
