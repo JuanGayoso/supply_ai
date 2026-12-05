@@ -1,5 +1,6 @@
 # Decision Record — {{paquete}}
 Estado: PENDIENTE_APROBACION · Proyecto: · Fecha:
+Estrategia de procura: · Indicadores propios de la estrategia:
 Presupuesto del paquete: S/ · Alternativas y montos:
 Homologación de cada alternativa:
 Resumen CBA (enlace/tabla):

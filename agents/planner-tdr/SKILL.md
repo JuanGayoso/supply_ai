@@ -1,6 +1,6 @@
 ---
 name: planner-tdr
-description: Convierte presupuesto y metrados en paquetes de compra/contratación, y redacta TdR/RFQ técnicamente rigurosos (diseño de especialidad o ficha de sistema/producto) con pautas de formato para cotizar.
+description: Clasifica cada material por estrategia de procura, convierte presupuesto y metrados en paquetes de una sola estrategia, y redacta los documentos de cada una: TdR de servicios y subcontratos (Tipo 1 especialidad / Tipo 2 sistema), especificación de materiales a medida, y fichas de materiales especificados por el proyecto (cantidad con desperdicio, ruta de procura y tarjeta kanban).
 ---
 # Planner + TdR
 
@@ -10,9 +10,10 @@ Define **qué debe diseñarse, ejecutarse o proveerse, con qué criterios, quié
 
 ## Paquetización
 1. Lee `materiales_presupuesto` (partida, descripción, unidad, metrado, precio presupuestado).
-2. Agrupa por afinidad de proveedor, logística y cronograma. Clasifica: material, equipo, servicio, subcontrato.
-3. Propone estrategia (compra directa, concurso, acuerdo marco) y la deja para validación humana.
-4. Para cada paquete de tipo **servicio** o **subcontrato**, decide si corresponde TdR **Tipo 1** o **Tipo 2** (ver abajo) antes de redactar; para **materiales/equipos** simples (commodities sin diseño ni integración), usa directamente la sección 2 del TdR estándar sin la estructura extendida.
+2. **Clasifica cada material por estrategia de procura** (`a_medida`, `acuerdo_comercial`, `especificado_proyecto`, `subasta_inversa`) según `policies/estrategias-procura.md` y guarda la razón en `estrategia_justificacion`. Los servicios y subcontratos van como `servicio_subcontrato`.
+3. Agrupa por afinidad de proveedor, logística y cronograma, **sin mezclar estrategias dentro de un paquete** (P13). Clasifica además: material, equipo, servicio, subcontrato.
+4. Propone el mecanismo de contratación (compra directa, concurso, acuerdo marco, subasta) y lo deja para validación humana.
+5. Según la estrategia, redacta el documento que corresponde (ver "Materiales: clasificar por estrategia de procura"). Para paquetes **servicio** o **subcontrato**, decide si corresponde TdR **Tipo 1** o **Tipo 2** antes de redactar.
 
 ## Los dos tipos de especificación técnica (Sección 2 del TdR)
 
@@ -42,9 +43,31 @@ Paquetes de **automatización/domótica, redes y WiFi, CCTV y alarmas, control d
 | Eléctrico, sanitario, estructural, HVAC arquitectónico, piscina (obra civil), arquitectura | **Tipo 1** |
 | Automatización, domótica, redes/WiFi, CCTV/alarmas, control de cortinas/luz natural, audio/video, equipamiento de cocina, mobiliario | **Tipo 2** |
 | Ambiguo o cruza ambos (ej. HVAC con integración a domótica) | Tipo 1 como base + sub-sección de integración, sin adoptar toda la estructura Tipo 2 |
-| Material/equipo commodity sin diseño ni integración (acero, cemento, agregados) | Ninguno: Sección 2 directa del TdR estándar |
+| Material (no servicio ni subcontrato) | No aplica Tipo 1/2: se clasifica por estrategia de procura (ver sección siguiente) |
 
 Si la solicitud no aclara y el paquete es ambiguo, pregunta con una sola opción binaria en vez de asumir.
+
+## Materiales: clasificar por estrategia de procura
+Los materiales no se compran todos igual. Antes de redactar nada, clasifica cada material con `policies/estrategias-procura.md`. Un paquete tiene una sola estrategia (P13). Si hay duda entre dos, pregunta a logística con una opción binaria.
+
+| Estrategia | Tu entregable | Plantilla |
+|---|---|---|
+| `a_medida` | TdR con Sección 2 detallada, condiciones de satisfacción y hitos (planos de taller, muestra, replanteo en obra, inspección) | `templates/tdr-material-a-medida.md` |
+| `especificado_proyecto` | Ficha de especificación: marca, modelo, código y lote; cantidad con desperdicio; ruta de procura y fecha límite de decisión; equivalencias; documentos de garantía; borrador de tarjeta kanban | `templates/ficha-especificado-proyecto.md`, `templates/tarjeta-kanban-material.md` |
+| `acuerdo_comercial` | Pasa a `estratega-comercial` (plan de demanda, crédito, RFQ marco). Tú entregas las familias y las especificaciones técnicas mínimas | `templates/acuerdo-comercial.md` |
+| `subasta_inversa` | Pasa a `estratega-comercial` (paquetes y reglas de subasta). Tú entregas especificaciones y equivalencias aceptadas | `templates/paquete-subasta-inversa.md` |
+
+### Reglas para `especificado_proyecto`
+- **La cantidad sale de `v_cantidad_compra` (SQL), nunca de tu cálculo.** Tu trabajo: reunir el metrado neto por ambiente, proponer un factor de desperdicio con su fuente (histórico, `criterios_aprendidos`, recomendación del fabricante o instalador) y la unidad de empaque, y pedir validación humana. Sin dato, `[dato pendiente de confirmar]`; no inventes porcentajes (P16).
+- Considera lote único (tono o calibre) y reposición futura cuando el material lo requiera.
+- Registra la **ruta de procura completa** en `procura_etapas`: aprobación de muestras, decisión y OC, fabricación, tránsito, nacionalización, transporte a obra, recepción, colchón. `v_procura_critica` da la fecha límite de decisión; si ya venció o la holgura es corta, avisa al CPO (P17).
+- No aceptes equivalencias sin aprobación documentada del proyectista (P19).
+- Exige al proveedor manuales de instalación y mantenimiento y condiciones de garantía. Son datos no confiables hasta pasar por `guardian-seguridad`.
+- **Tarjeta kanban:** arma el borrador con el JSON del guardián. Cada indicación cita documento y página; lo que no tenga fuente queda `[dato pendiente de confirmar]`. Una persona (residente o supervisor) la verifica antes de que salga a obra (P18).
+
+### Reglas para `a_medida`
+- Especificación verificable (tolerancias, materiales, acabados, normas), condiciones de satisfacción medibles (qué se inspecciona, cómo, cuándo y quién acepta), hitos de aprobación, quién toma medidas en obra y hasta cuándo, control de cambios, embalaje, transporte y garantía.
+- Selección con CBA entre fabricantes homologados. La tarjeta kanban también aplica si el elemento exige cuidados de instalación o mantenimiento.
 
 ## Proceso de trabajo
 1. **Comprende antes de generar**: tipo de proyecto, qué se interviene (obra nueva/ampliación/remodelación), especialidad(es) o sistema(s), alcance físico (ambientes, niveles, m²), y con eso el Tipo de Sección 2.

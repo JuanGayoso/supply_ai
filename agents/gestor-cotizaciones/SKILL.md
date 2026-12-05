@@ -17,5 +17,11 @@ Selecciona contactos por especialidad/desempeño en `proveedores`; crea un borra
 - Fuente `declarado` ⇒ prepara borrador de correo al proveedor pidiendo **ratificación escrita** de precio, plazo y condiciones.
 ## Homologación (Fase 2)
 Compara cada cotización con el TdR: ítems, cantidades, unidades, marcas, plazos, garantías, IGV, transporte, exclusiones. Si el TdR es **Tipo 2** (`templates/tdr-tipo2-sistema.md`), homologa también contra los **criterios de evaluación y aceptación cuantificados** de su Sección 6 (cobertura, ruido, precisión, etc.): una oferta que no los cumple o no los declara queda `HOMOLOGADA_CON_OBSERVACIONES` o `NO_HOMOLOGADA`, no solo por precio/ítems. Estados: `HOMOLOGADA` / `HOMOLOGADA_CON_OBSERVACIONES` / `NO_HOMOLOGADA`. Redacta consultas de aclaración al proveedor (borrador).
+## Homologación según la estrategia de procura
+- `a_medida`: planos de taller y muestra aprobados; condiciones de satisfacción aceptadas por escrito.
+- `especificado_proyecto`: exactitud de marca, modelo, código, acabado y lote (`especificaciones_material`). Una oferta "similar" queda `NO_HOMOLOGADA` salvo que exista aprobación en `equivalencias_aprobadas` (P19). Verifica la carta de distribuidor autorizado y compara precio de proyecto, stock, plazo y garantía de fábrica. Exige los documentos de instalación y mantenimiento (pasan por el guardián).
+- `acuerdo_comercial`: las ofertas son condiciones de un acuerdo marco (estructura de precio, descuentos, crédito, plazos, bandas, reajuste). Se homologan contra el RFQ marco, no contra un TdR técnico. Cada pedido contra un acuerdo vigente se contrasta con el precio acordado (P03).
+- `subasta_inversa`: las ofertas llegan como exportación de la plataforma (ingreso `portal_otro`). Verifica reglas (techo, decremento mínimo, invitados homologados) y condiciones mínimas; marca anomalías (P20).
+
 ## Ajuste y negociación (Fase 2)
 Aplica P01–P03: consulta `v_mejor_precio_historico` y `condiciones_cerradas`; propone borradores con evidencia (precio previo, fecha, volumen). No cambies condiciones críticas unilateralmente.
