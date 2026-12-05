@@ -1,12 +1,12 @@
 # Estrategias de procura de materiales
 
-Los materiales no se compran todos igual. Antes de redactar documentos o pedir cotizaciones, **cada material se clasifica en una de cuatro estrategias** (`estrategia_procura`). Cada una optimiza algo distinto (costo, cumplimiento en el tiempo, condiciones, relación con el proveedor) y por eso exige su propio proceso, sus propios datos y sus propios documentos. Los servicios y subcontratos no entran aquí: siguen el esquema de TdR Tipo 1 / Tipo 2 (`agents/planner-tdr/SKILL.md`).
+Los materiales no se compran todos igual. Antes de redactar documentos o pedir cotizaciones, **cada material se clasifica en una de cuatro estrategias** (`estrategia_procura`). La clasificación la hace `planner-procura` a partir del BOM validado (`policies/pedido-bim.md`). Cada una optimiza algo distinto (costo, cumplimiento en el tiempo, condiciones, relación con el proveedor) y por eso exige su propio proceso, sus propios datos y sus propios documentos. Los servicios y subcontratos no entran aquí: siguen el esquema de TdR Tipo 1 / Tipo 2 (`agents/redactor-tdr/SKILL.md`).
 
 | `estrategia_procura` | Qué es | Qué se optimiza | Cómo se elige proveedor | Agente líder |
 |---|---|---|---|---|
-| `a_medida` (A) | Hecho a medida: especificación detallada y condiciones de satisfacción | Cumplimiento verificable de la especificación, plazo de fabricación | CBA entre fabricantes homologados | `planner-tdr` |
+| `a_medida` (A) | Hecho a medida: especificación detallada y condiciones de satisfacción | Cumplimiento verificable de la especificación, plazo de fabricación | CBA entre fabricantes homologados | `redactor-tdr` (documentos) |
 | `acuerdo_comercial` (B) | Commodities de negociación comercial: acero, concreto, cemento | Costo total (precio + financiamiento + logística), seguridad de abastecimiento, condiciones | Acuerdo marco anual negociado; CBA valor vs. costo | `estratega-comercial` |
-| `especificado_proyecto` (C) | Marca y modelo fijados por el proyectista: enchapes, grifería, aparatos sanitarios | Cantidad exacta (ni falta ni sobra), plazo de procura, garantía preservada | Entre distribuidores autorizados del mismo producto | `planner-tdr` |
+| `especificado_proyecto` (C) | Marca y modelo fijados por el proyectista: enchapes, grifería, aparatos sanitarios | Cantidad exacta (ni falta ni sobra), plazo de procura, garantía preservada | Entre distribuidores autorizados del mismo producto | `redactor-tdr` (documentos) |
 | `subasta_inversa` (D) | Fungibles y de catálogo, agrupables por proveedor, con consumo histórico | Costo del paquete y relación con el proveedor | Subasta inversa sobre paquetes homologados | `estratega-comercial` |
 
 ## Cómo clasificar

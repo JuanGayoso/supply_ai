@@ -433,3 +433,169 @@ select r.proveedor_id, r.moneda, r.monto_aprobado, r.primer_mes_riesgo, r.primer
        case when r.exceso_maximo > 0 then 'EXCEDIDA' else 'RIESGO' end as nivel
 from r
 where r.exceso_maximo > 0 or r.uso_maximo >= r.umbral;
+
+-- =====================================================================
+-- Pedido desde el modelo BIM (P26–P29). El modelo entrega un BOM en hoja de cálculo
+-- (templates/bom-logistico.xlsx); coordinador-bim-logistico lo recibe, depura, codifica y valida.
+-- Sin conexión directa a Revit: cada reprogramación llega como una nueva versión de la hoja.
+-- =====================================================================
+create table catalogo_materiales_estandar (                  -- evita ambigüedad semántica: un código, una descripción
+  codigo text primary key check (codigo ~ '^[0-9]{2} [0-9]{2} [0-9]{2}(\.[0-9]{2})?$'),   -- MasterFormat, p. ej. '03 30 00'
+  descripcion_estandar text not null,
+  unidad_estandar text not null,
+  merma_historica_pct numeric check (merma_historica_pct >= 0 and merma_historica_pct <= 1),   -- 0.05 = 5 %
+  merma_fuente text,                                         -- de dónde sale el estándar histórico
+  aprobado_por text, aprobado_en timestamptz default now()   -- alta de códigos nuevos: la aprueba una persona
+);
+
+create table bim_parametros_estandar (                       -- parámetros que el modelo debe llevar para generar el BOM
+  parametro text primary key, descripcion text not null, obligatorio boolean not null default true
+);
+insert into bim_parametros_estandar(parametro, descripcion, obligatorio) values
+  ('id_modelo','Identificador estable del elemento o tipo en el modelo',true),
+  ('codigo_masterformat','Código estándar de clasificación (MasterFormat)',true),
+  ('descripcion_estandar','Descripción estándar según el catálogo',true),
+  ('unidad','Unidad de medida del pedido',true),
+  ('cantidad_neta','Cantidad neta cuantificada por el modelo, sin merma',true),
+  ('merma_pct','Porcentaje de merma o desperdicio propuesto',true),
+  ('merma_origen','Si la merma es propia del proyecto o estándar histórico',true),
+  ('canal_abastecimiento','Procura, subcontratista o cliente',true),
+  ('partida_cronograma','Vínculo a la partida del cronograma maestro',true),
+  ('modalidad_entrega','Entrega única o periódica',true),
+  ('marca_modelo','Marca y modelo cuando el proyectista los fija',false),
+  ('proveedor_sugerido','Proveedor nombrado en la especificación',false),
+  ('doc_especificacion','Nombre del archivo de especificación en el CDE',false),
+  ('empaque','Tipo de empaque o consolidación y unidades por empaque',false),
+  ('ritmo_entrega','Frecuencia y cantidad por entrega si la entrega es periódica',false);
+
+create table bim_revision_bep (                              -- ¿el BEP/IPR del proyecto exige cada parámetro?
+  proyecto_id uuid references proyectos(id) on delete cascade,
+  parametro text references bim_parametros_estandar(parametro),
+  definido boolean not null default false,
+  referencia text,                                           -- documento y sección donde se define
+  observacion text, revisado_por text, revisado_en timestamptz default now(),
+  primary key (proyecto_id, parametro)
+);
+create view v_bim_faltantes as                               -- parámetros obligatorios que el BEP/IPR no define (P29)
+select p.id as proyecto_id, e.parametro, e.descripcion, r.observacion
+from proyectos p cross join bim_parametros_estandar e
+left join bim_revision_bep r on r.proyecto_id = p.id and r.parametro = e.parametro
+where e.obligatorio and coalesce(r.definido, false) = false;
+
+create table bom_versiones (
+  id uuid primary key default gen_random_uuid(),
+  proyecto_id uuid not null references proyectos(id),
+  version int not null,
+  archivo text not null, ruta_cde text,                      -- nombre y ubicación en el repositorio del proyecto
+  origen_modelo text,                                        -- archivo y fecha del modelo del que sale
+  emitido_por text, recibido_en timestamptz default now(),
+  motivo_cambio text,                                        -- obligatorio desde la versión 2 (reprogramación o cambio de diseño)
+  estado text not null default 'RECIBIDA'
+    check (estado in ('RECIBIDA','VALIDADA','VIGENTE','REEMPLAZADA','RECHAZADA')),
+  validada_por text, validada_en timestamptz,
+  unique (proyecto_id, version),
+  check (version = 1 or motivo_cambio is not null)
+);
+create table bom_items (
+  id uuid primary key default gen_random_uuid(),
+  version_id uuid not null references bom_versiones(id) on delete cascade,
+  id_modelo text not null,                                   -- identificador estable entre versiones
+  nombre_en_modelo text, zona text,
+  codigo_masterformat text, descripcion_estandar text,
+  unidad text, cantidad_neta numeric check (cantidad_neta >= 0),
+  merma_pct numeric check (merma_pct >= 0 and merma_pct <= 1),
+  merma_origen text check (merma_origen in ('proyecto','historico')),
+  merma_validada_por text,                                   -- P16: la merma la valida una persona
+  canal_abastecimiento text not null check (canal_abastecimiento in ('procura','subcontratista','cliente')),
+  responsable_abastecimiento text,                           -- subcontratista o cliente cuando no va a procura
+  proveedor_sugerido text, marca text, modelo text,
+  doc_especificacion text, ruta_cde text,
+  empaque_tipo text check (empaque_tipo in ('ninguno','pallet','caja','rollo','bobina','granel','otro')),
+  unidades_por_empaque numeric check (unidades_por_empaque > 0), nota_empaque text,
+  partida_cronograma text, fecha_requerida_obra date,
+  modalidad_entrega text check (modalidad_entrega in ('unica','periodica')),
+  frecuencia_entrega text check (frecuencia_entrega in ('semanal','quincenal','mensual','otra')),
+  cantidad_por_entrega numeric check (cantidad_por_entrega > 0),
+  observaciones text,
+  unique (version_id, id_modelo)
+);
+alter table materiales_presupuesto add column bom_item_id uuid references bom_items(id);
+
+create view v_bom_pendientes as                              -- qué le falta a cada ítem para validarse (P26, P27)
+select i.version_id, i.id as item_id, i.id_modelo, f.faltantes
+from bom_items i
+left join catalogo_materiales_estandar c on c.codigo = i.codigo_masterformat
+cross join lateral (
+  select array_remove(array[
+    case when i.canal_abastecimiento = 'procura' and i.codigo_masterformat is null then 'codigo_masterformat' end,
+    case when i.canal_abastecimiento = 'procura' and i.codigo_masterformat is not null and c.codigo is null then 'codigo_no_catalogado' end,
+    case when i.canal_abastecimiento = 'procura' and i.descripcion_estandar is null then 'descripcion_estandar' end,
+    case when i.canal_abastecimiento = 'procura' and i.unidad is null then 'unidad' end,
+    case when i.canal_abastecimiento = 'procura' and coalesce(i.cantidad_neta, 0) <= 0 then 'cantidad_neta' end,
+    case when i.canal_abastecimiento = 'procura' and i.merma_pct is null then 'merma_pct' end,
+    case when i.canal_abastecimiento = 'procura' and i.merma_pct is not null and i.merma_origen is null then 'merma_origen' end,
+    case when i.canal_abastecimiento = 'procura' and i.partida_cronograma is null then 'partida_cronograma' end,
+    case when i.canal_abastecimiento = 'procura' and i.modalidad_entrega is null then 'modalidad_entrega' end,
+    case when i.modalidad_entrega = 'periodica' and (i.frecuencia_entrega is null or i.cantidad_por_entrega is null) then 'ritmo_entrega' end,
+    case when i.canal_abastecimiento <> 'procura' and i.responsable_abastecimiento is null then 'responsable_abastecimiento' end
+  ], null) as faltantes
+) f
+where cardinality(f.faltantes) > 0;
+
+create function fn_bom_validar() returns trigger as $$        -- P26/P27: no se valida un BOM incompleto
+declare n int;
+begin
+  if new.estado in ('VALIDADA','VIGENTE') and (tg_op = 'INSERT' or old.estado not in ('VALIDADA','VIGENTE')) then
+    select count(*) into n from v_bom_pendientes where version_id = new.id;
+    if n > 0 then
+      raise exception 'P26/P27: la versión % del BOM tiene % ítems incompletos o con código no catalogado (ver v_bom_pendientes)', new.version, n;
+    end if;
+    if new.validada_por is null then
+      raise exception 'P26: validar un BOM requiere validada_por (persona)';
+    end if;
+    update bom_versiones set estado = 'REEMPLAZADA'
+      where proyecto_id = new.proyecto_id and id <> new.id and estado in ('VALIDADA','VIGENTE');
+  end if;
+  return new;
+end $$ language plpgsql;
+create trigger trg_bom_validar before update on bom_versiones
+  for each row execute function fn_bom_validar();
+
+create view v_bom_cambios as                                 -- diferencias entre una versión y la anterior (P28)
+with par as (
+  select v.id as version_nueva, v.proyecto_id,
+         (select a.id from bom_versiones a where a.proyecto_id = v.proyecto_id and a.version < v.version
+          order by a.version desc limit 1) as version_anterior
+  from bom_versiones v
+)
+select p.proyecto_id, p.version_nueva, p.version_anterior, x.id_modelo,
+       case when x.a_id is null then 'NUEVO' when x.n_id is null then 'ELIMINADO'
+            when x.n_cant is distinct from x.a_cant then 'CANTIDAD'
+            when (x.n_partida, x.n_fecha, x.n_modal, x.n_frec, x.n_cxe) is distinct from (x.a_partida, x.a_fecha, x.a_modal, x.a_frec, x.a_cxe) then 'CRONOGRAMA'
+            when (x.n_marca, x.n_modelo, x.n_codigo) is distinct from (x.a_marca, x.a_modelo, x.a_codigo) then 'ESPECIFICACION'
+            else 'CANAL' end as tipo_cambio,
+       x.a_cant as cantidad_anterior, x.n_cant as cantidad_nueva,
+       coalesce(x.n_cant, 0) - coalesce(x.a_cant, 0) as delta,
+       x.a_fecha as fecha_anterior, x.n_fecha as fecha_nueva,
+       exists (select 1 from materiales_presupuesto m join paquete_items pi on pi.material_id = m.id
+               where m.bom_item_id = coalesce(x.a_id, x.n_id)) as en_procura       -- P28: ya está en un paquete
+from par p
+cross join lateral (
+  select coalesce(n.id_modelo, a.id_modelo) as id_modelo, n.id as n_id, a.id as a_id,
+         n.cantidad_neta as n_cant, a.cantidad_neta as a_cant,
+         n.partida_cronograma as n_partida, a.partida_cronograma as a_partida,
+         n.fecha_requerida_obra as n_fecha, a.fecha_requerida_obra as a_fecha,
+         n.modalidad_entrega as n_modal, a.modalidad_entrega as a_modal,
+         n.frecuencia_entrega as n_frec, a.frecuencia_entrega as a_frec,
+         n.cantidad_por_entrega as n_cxe, a.cantidad_por_entrega as a_cxe,
+         n.marca as n_marca, a.marca as a_marca, n.modelo as n_modelo, a.modelo as a_modelo,
+         n.codigo_masterformat as n_codigo, a.codigo_masterformat as a_codigo,
+         n.canal_abastecimiento as n_canal, a.canal_abastecimiento as a_canal
+  from (select * from bom_items where version_id = p.version_nueva) n
+  full join (select * from bom_items where version_id = p.version_anterior) a on a.id_modelo = n.id_modelo
+) x
+where p.version_anterior is not null
+  and (x.a_id is null or x.n_id is null
+       or (x.n_cant, x.n_partida, x.n_fecha, x.n_modal, x.n_frec, x.n_cxe, x.n_marca, x.n_modelo, x.n_codigo, x.n_canal)
+          is distinct from
+          (x.a_cant, x.a_partida, x.a_fecha, x.a_modal, x.a_frec, x.a_cxe, x.a_marca, x.a_modelo, x.a_codigo, x.a_canal));

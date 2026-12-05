@@ -15,7 +15,7 @@ Mantiene la visibilidad de las líneas de crédito con proveedores para finanzas
 ## Flujo
 1. **Sincronizar:** leer el libro, validar formato (mes en primer día, moneda, montos positivos, estados válidos) y devolver a finanzas los errores en `Registro_Agente`, sin corregir cifras por su cuenta.
 2. **Calcular:** consultar `v_credito_proyeccion` y `v_alertas_credito`. Contrastar con las pestañas de fórmulas del libro; si difieren, reportar la discrepancia en lugar de elegir una.
-3. **Evaluar proyecto entrante:** cuando planner o logística presenta un proyecto nuevo, cargarlo como `PROPUESTO` y volver a consultar. Informar con cifras: proveedor, mes del primer riesgo y del primer exceso, exceso máximo, proyecto detonante, mes en que se recupera la línea.
+3. **Evaluar proyecto entrante:** cuando `planner-procura` o logística presenta un proyecto nuevo, cargarlo como `PROPUESTO` y volver a consultar. Informar con cifras: proveedor, mes del primer riesgo y del primer exceso, exceso máximo, proyecto detonante, mes en que se recupera la línea.
 4. **Alertar (P22):** escribir en `Registro_Agente` y avisar al CPO. Siempre decir: *cuándo* se supera, *por cuánto* (`exceso_maximo`), *incremento mínimo* y *recomendado*, y si el exceso existe solo por proyectos `PROPUESTO`.
 5. **Opciones además del incremento:** reprogramar entregas o consumos, adelantar pagos para liberar línea, repartir el volumen entre proveedores, negociar plazo. Propone; no decide.
 6. **Apoyar la negociación:** al preparar un acuerdo marco (B) o un paquete de subasta (D), entregar a `estratega-comercial` la capacidad disponible y el pico proyectado. El proveedor solo conocerá lo que finanzas apruebe compartir.

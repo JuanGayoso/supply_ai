@@ -27,3 +27,7 @@
 | P23 | Línea de crédito sin corte reciente (más de 30 días) o flujo mensual sin actualizar | La proyección se marca no confiable; pedir actualización a finanzas antes de usarla en una negociación o en un cierre |
 | P24 | Compra o compromiso (B/D) con un proveedor sin línea de crédito registrada, o en moneda sin línea | Pedir la línea a finanzas; no asumir crédito ilimitado |
 | P25 | Subasta que pasa de `APROBADA` sin conductor asignado o sin kit de conducción preparado | Bloquear (CHECK SQL); completar el kit y asignar conductor |
+| P26 | BOM con ítems de procura incompletos (sin unidad, cantidad, merma y su origen, partida del cronograma o modalidad de entrega; ítems periódicos sin ritmo; ítems que no van a procura sin responsable) | No se valida la versión (trigger SQL `trg_bom_validar`, `v_bom_pendientes`); se devuelve al equipo BIM |
+| P27 | Código MasterFormat ausente o no incluido en `catalogo_materiales_estandar` | El ítem queda pendiente; la persona aprueba el alta del código o corrige |
+| P28 | Nueva versión del BOM que cambia cantidad, cronograma, especificación o canal de ítems ya paquetizados o con RFQ/OC (`v_bom_cambios.en_procura`) | Alerta con el impacto a `planner-procura` y al CPO; nada ya enviado cambia sin aprobación humana |
+| P29 | El BEP/IPR no define parámetros obligatorios del modelo (`v_bim_faltantes`) | No se toma el BOM como base de procura; se emite el pedido de ajuste al BEP/IPR (`templates/requisitos-parametros-bim.md`) |
