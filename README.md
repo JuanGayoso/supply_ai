@@ -18,7 +18,7 @@ desperdicio, ruta de procura, crédito disponible, consumo vs. acuerdo, brechas,
 CLAUDE.md                 ← instrucciones del CPO y flujos
 agents/*/SKILL.md         ← 7 agentes (CPO + 6 especializados)
 templates/                ← TdR (Tipo 1/Tipo 2), material a medida, ficha de material especificado, tarjeta kanban, acuerdo comercial, subasta inversa, lista de invitados por paquete, kit de conducción de subasta, BOM logístico (xlsx) y requisitos de parámetros BIM, libro de crédito de proveedores, comparativo CBA, decision record, brechas, carta feedback, registro manual
-policies/                 ← seguridad, reglas de política (bloqueos y alertas), ingreso multicanal, estrategias de procura, pedido desde BIM, selección de proveedores, flujo general
+policies/                 ← seguridad, reglas de política (bloqueos y alertas), ingreso multicanal, estrategias de procura, pedido desde BIM, selección de proveedores, flujo general, política de compras (resumen para personas)
 db/schema.sql             ← esquema Supabase
 ```
 
