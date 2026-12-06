@@ -599,3 +599,137 @@ where p.version_anterior is not null
        or (x.n_cant, x.n_partida, x.n_fecha, x.n_modal, x.n_frec, x.n_cxe, x.n_marca, x.n_modelo, x.n_codigo, x.n_canal)
           is distinct from
           (x.a_cant, x.a_partida, x.a_fecha, x.a_modal, x.a_frec, x.a_cxe, x.a_marca, x.a_modelo, x.a_codigo, x.a_canal));
+
+-- =====================================================================
+-- Selección de proveedores por paquete (P30–P31). Entre el paquete y el RFQ hay una decisión humana:
+-- quién recibe el requerimiento. analista-sourcing propone con evidencia; la persona decide la lista;
+-- gestor-cotizaciones solo crea borradores para los invitados aprobados.
+-- =====================================================================
+alter table proveedores
+  add column homologado boolean default false, add column homologado_por text, add column homologado_en timestamptz,
+  add column zonas_cobertura text[];                          -- ciudades o regiones donde entrega o atiende
+
+create table proveedor_familias (                              -- qué códigos MasterFormat suministra (prefijos: '09', '09 30', '09 30 13')
+  proveedor_id uuid references proveedores(id) on delete cascade,
+  codigo_prefijo text check (codigo_prefijo ~ '^[0-9]{2}( [0-9]{2}){0,2}$'),
+  primary key (proveedor_id, codigo_prefijo)
+);
+create table proveedor_autorizaciones (                        -- distribuidor autorizado de una marca: protege la garantía
+  id uuid primary key default gen_random_uuid(),
+  proveedor_id uuid not null references proveedores(id) on delete cascade,
+  marca text not null,
+  tipo text not null check (tipo in ('fabricante','distribuidor_autorizado','representante')),
+  territorio text, vigente_hasta date,
+  evidencia text not null,                                     -- carta o certificado (nombre de archivo en el CDE)
+  verificado_por text, verificado_en timestamptz
+);
+
+create table paquete_invitados (
+  paquete_id uuid references paquetes(id) on delete cascade,
+  proveedor_id uuid references proveedores(id),
+  origen text not null check (origen in ('directorio','historial','prospeccion','sugerido_agente','indicado_por_persona')),
+  motivo text,                                                 -- por qué se propone o se incluye
+  estado text not null default 'PROPUESTO' check (estado in ('PROPUESTO','APROBADO','EXCLUIDO')),
+  excepcion_motivo text,                                       -- P31: invitar sin autorización de marca, con motivo
+  aprobado_por text, aprobado_en timestamptz,
+  observacion text,
+  primary key (paquete_id, proveedor_id),
+  check (estado = 'PROPUESTO' or aprobado_por is not null)     -- aprobar o excluir lo hace una persona
+);
+
+create function fn_invitado_aprobable() returns trigger as $$   -- P07, P31
+declare pr record; e estrategia_procura; faltantes text;
+begin
+  if new.estado <> 'APROBADO' then return new; end if;
+  select activo, revision_seguridad, razon_social into pr from proveedores where id = new.proveedor_id;
+  if not pr.activo or pr.revision_seguridad then
+    raise exception 'P07: % está inactivo o congelado por alerta de seguridad; no puede aprobarse como invitado', pr.razon_social;
+  end if;
+  select estrategia_procura into e from paquetes where id = new.paquete_id;
+  if e = 'especificado_proyecto' and new.excepcion_motivo is null then
+    select string_agg(distinct s.marca, ', ') into faltantes
+    from paquete_items pi join especificaciones_material s on s.material_id = pi.material_id
+    where pi.paquete_id = new.paquete_id and s.marca is not null
+      and not exists (select 1 from proveedor_autorizaciones a
+                      where a.proveedor_id = new.proveedor_id and lower(a.marca) = lower(s.marca)
+                        and (a.vigente_hasta is null or a.vigente_hasta >= current_date));
+    if faltantes is not null then
+      raise exception 'P31: % no tiene autorización vigente de la marca (%). Registrar la autorización o indicar excepcion_motivo', pr.razon_social, faltantes;
+    end if;
+  end if;
+  return new;
+end $$ language plpgsql;
+create trigger trg_invitado_aprobable before insert or update on paquete_invitados
+  for each row execute function fn_invitado_aprobable();
+
+create function fn_rfq_requiere_invitado() returns trigger as $$   -- P30: el RFQ solo va a invitados aprobados
+declare pq uuid; ap text;
+begin
+  select paquete_id, aprobado_por into pq, ap from tdr where id = new.tdr_id;
+  if ap is null then raise exception 'P30: el documento (TdR/RFQ) del paquete no está aprobado por una persona'; end if;
+  if not exists (select 1 from paquete_invitados
+                 where paquete_id = pq and proveedor_id = new.proveedor_id and estado = 'APROBADO') then
+    raise exception 'P30: el proveedor no figura como invitado aprobado del paquete; no se registra el envío del RFQ';
+  end if;
+  return new;
+end $$ language plpgsql;
+create trigger trg_rfq_requiere_invitado before insert on rfq_envios
+  for each row execute function fn_rfq_requiere_invitado();
+
+create view v_panel_candidatos as                              -- sugerencias desde el directorio, para que la persona decida
+with codigos as (
+  select pi.paquete_id, m.id as material_id, b.codigo_masterformat as codigo
+  from paquete_items pi
+  join materiales_presupuesto m on m.id = pi.material_id
+  join bom_items b on b.id = m.bom_item_id
+  where b.codigo_masterformat is not null
+)
+select c.paquete_id, f.proveedor_id, p.razon_social, p.ubicacion, p.zonas_cobertura, p.homologado,
+       count(distinct c.material_id) as items_cubiertos,
+       (select count(*) from paquete_items x where x.paquete_id = c.paquete_id) as items_total,
+       ev.evaluaciones, ev.otif_promedio
+from codigos c
+join proveedor_familias f on c.codigo like f.codigo_prefijo || '%'
+join proveedores p on p.id = f.proveedor_id and p.activo and not p.revision_seguridad
+left join lateral (select count(*) as evaluaciones, round(avg(e.otif), 3) as otif_promedio
+                   from evaluaciones_proveedor e where e.proveedor_id = p.id) ev on true
+group by c.paquete_id, f.proveedor_id, p.razon_social, p.ubicacion, p.zonas_cobertura, p.homologado, ev.evaluaciones, ev.otif_promedio;
+
+create view v_invitado_alertas as                              -- advertencias sobre cada propuesto; la decisión es de la persona
+select i.paquete_id, i.proveedor_id,
+  array_remove(array[
+    case when not p.homologado then 'no_homologado' end,
+    case when p.revision_seguridad then 'congelado_por_seguridad' end,
+    case when not p.activo then 'inactivo' end,
+    case when not exists (select 1 from contactos c where c.proveedor_id = p.id and c.verificado) then 'sin_contacto_verificado' end,
+    case when exists (select 1 from v_alertas_credito a where a.proveedor_id = p.id and a.nivel = 'EXCEDIDA')
+         then 'linea_de_credito_excedida (interno)' end,
+    (select 'sin_autorizacion_de_marca: ' || string_agg(distinct s.marca, ', ')
+       from paquete_items pi join especificaciones_material s on s.material_id = pi.material_id
+      where pi.paquete_id = i.paquete_id and s.marca is not null
+        and not exists (select 1 from proveedor_autorizaciones a
+                        where a.proveedor_id = p.id and lower(a.marca) = lower(s.marca)
+                          and (a.vigente_hasta is null or a.vigente_hasta >= current_date))
+      having count(*) > 0)
+  ], null) as alertas
+from paquete_invitados i join proveedores p on p.id = i.proveedor_id;
+
+create view v_estado_paquetes as                               -- en qué etapa está cada paquete del expediente logístico
+select q.id as paquete_id, q.proyecto_id, q.codigo, q.nombre, q.estrategia_procura,
+       (select count(*) from paquete_items x where x.paquete_id = q.id) as items,
+       exists (select 1 from tdr t where t.paquete_id = q.id and t.aprobado_por is not null) as documento_aprobado,
+       (select count(*) from paquete_invitados i where i.paquete_id = q.id and i.estado = 'APROBADO') as invitados_aprobados,
+       (select count(*) from paquete_invitados i where i.paquete_id = q.id and i.estado = 'PROPUESTO') as invitados_propuestos,
+       (select count(*) from rfq_envios r join tdr t on t.id = r.tdr_id where t.paquete_id = q.id) as rfq_enviados,
+       (select count(*) from cotizaciones c where c.paquete_id = q.id) as cotizaciones_recibidas,
+       case
+         when not exists (select 1 from paquete_items x where x.paquete_id = q.id) then 'SIN_MATERIALES'
+         when not exists (select 1 from tdr t where t.paquete_id = q.id and t.aprobado_por is not null)
+              and not exists (select 1 from paquete_invitados i where i.paquete_id = q.id and i.estado = 'APROBADO')
+              then 'DOCUMENTO_Y_PROVEEDORES_PENDIENTES'
+         when not exists (select 1 from tdr t where t.paquete_id = q.id and t.aprobado_por is not null) then 'DOCUMENTO_PENDIENTE'
+         when not exists (select 1 from paquete_invitados i where i.paquete_id = q.id and i.estado = 'APROBADO') then 'PROVEEDORES_PENDIENTES'
+         when not exists (select 1 from rfq_envios r join tdr t on t.id = r.tdr_id where t.paquete_id = q.id) then 'LISTO_PARA_BORRADORES'
+         when not exists (select 1 from cotizaciones c where c.paquete_id = q.id) then 'RFQ_ENVIADO'
+         else 'COTIZACIONES_RECIBIDAS' end as etapa
+from paquetes q;

@@ -31,3 +31,5 @@
 | P27 | Código MasterFormat ausente o no incluido en `catalogo_materiales_estandar` | El ítem queda pendiente; la persona aprueba el alta del código o corrige |
 | P28 | Nueva versión del BOM que cambia cantidad, cronograma, especificación o canal de ítems ya paquetizados o con RFQ/OC (`v_bom_cambios.en_procura`) | Alerta con el impacto a `planner-procura` y al CPO; nada ya enviado cambia sin aprobación humana |
 | P29 | El BEP/IPR no define parámetros obligatorios del modelo (`v_bim_faltantes`) | No se toma el BOM como base de procura; se emite el pedido de ajuste al BEP/IPR (`templates/requisitos-parametros-bim.md`) |
+| P30 | RFQ o envío a un proveedor que no es invitado aprobado del paquete, o con el documento (TdR/ficha/RFQ) sin aprobar | Bloquear el registro (trigger SQL `trg_rfq_requiere_invitado`); no se crean borradores sin invitados aprobados |
+| P31 | Invitar, a un paquete `especificado_proyecto`, a un proveedor sin autorización vigente de la marca (riesgo de garantía) | Bloquear la aprobación salvo `excepcion_motivo` escrito por la persona que decide |

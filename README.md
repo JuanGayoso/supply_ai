@@ -1,7 +1,7 @@
 # 🛒 Supply AI (Procurement) — Fase 1
 
 Área de abastecimiento virtual multiagente para obra/proyecto: un **CPO** que orquesta,
-9 agentes especializados y módulos deterministas en SQL (histórico de precios, cantidades con
+10 agentes especializados y módulos deterministas en SQL (histórico de precios, cantidades con
 desperdicio, ruta de procura, crédito disponible, consumo vs. acuerdo, brechas, política). Memoria persistente en **Supabase (Postgres)**. Mismo patrón que `legal-ai`.
 
 ## Principios de diseño
@@ -16,9 +16,9 @@ desperdicio, ruta de procura, crédito disponible, consumo vs. acuerdo, brechas,
 ## Estructura
 ```
 CLAUDE.md                 ← instrucciones del CPO y flujos
-agents/*/SKILL.md         ← 10 agentes (CPO + 9 especializados)
-templates/                ← TdR (Tipo 1/Tipo 2), material a medida, ficha de material especificado, tarjeta kanban, acuerdo comercial, subasta inversa, kit de conducción de subasta, BOM logístico (xlsx) y requisitos de parámetros BIM, libro de crédito de proveedores, comparativo CBA, decision record, brechas, carta feedback, registro manual
-policies/                 ← seguridad, reglas de política, config de correo Outlook, ingreso multicanal, estrategias de procura, pedido desde BIM
+agents/*/SKILL.md         ← 11 agentes (CPO + 10 especializados)
+templates/                ← TdR (Tipo 1/Tipo 2), material a medida, ficha de material especificado, tarjeta kanban, acuerdo comercial, subasta inversa, lista de invitados por paquete, kit de conducción de subasta, BOM logístico (xlsx) y requisitos de parámetros BIM, libro de crédito de proveedores, comparativo CBA, decision record, brechas, carta feedback, registro manual
+policies/                 ← seguridad, reglas de política, config de correo Outlook, ingreso multicanal, estrategias de procura, pedido desde BIM, selección de proveedores, flujo general
 db/schema.sql             ← esquema Supabase
 ```
 

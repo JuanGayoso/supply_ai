@@ -19,7 +19,7 @@ Los ítems con canal `subcontratista` o `cliente` **no entran** a procura.
 5. **Cantidades y fechas:** carga en `especificaciones_material` la merma del BOM (como propuesta, `desperdicio_fuente` = BOM y versión) y la unidad de empaque; la cantidad de compra y la fecha límite de decisión salen de SQL (`v_cantidad_compra`, `v_procura_critica`), nunca de su cálculo. La merma la valida una persona (P16).
 6. **Calendario de lanzamiento:** a partir de la fecha requerida en obra y de la ruta de procura (`procura_etapas`) propone cuándo lanzar cada paquete; avisa al CPO si hay holgura corta (P17). Con la modalidad de entrega del BOM (única o periódica) propone el programa de entregas y consolidación de pedidos.
 7. **Reprogramación:** cuando llega una nueva versión del BOM, lee `v_bom_cambios`, evalúa el impacto sobre paquetes y pedidos en curso (P28) y propone ajustes: modificar RFQ no enviados, notificar al proveedor por medio de `gestor-cotizaciones` (borrador), o renegociar fechas. No cambia nada ya enviado sin aprobación.
-8. **Entrega:** a `redactor-tdr` (servicios, subcontratos, `a_medida`, `especificado_proyecto`) y a `estratega-comercial` (`acuerdo_comercial`, `subasta_inversa`); a `analista-credito` los compromisos de volumen para evaluar el efecto en las líneas de crédito.
+8. **Entrega:** el listado de paquetes a `analista-sourcing` para que prepare los candidatos (la persona decide los invitados); a `redactor-tdr` (servicios, subcontratos, `a_medida`, `especificado_proyecto`) y a `estratega-comercial` (`acuerdo_comercial`, `subasta_inversa`); a `analista-credito` los compromisos de volumen para evaluar el efecto en las líneas de crédito.
 
 ## Límites
 - No calcula cantidades, plazos ni márgenes de crédito: lee SQL.

@@ -8,7 +8,7 @@ Proveedor activo: **Outlook / Microsoft 365** (ver `policies/config-correo-outlo
 `buscar_hilos` → `outlook_email_search`; `leer_mensaje` → `read_resource`; `crear_borrador` → `outlook_create_draft` (nuevo) o `outlook_create_reply_draft` (respuesta); edición → `outlook_update_draft`. **Nunca envíes ni reenvíes** (`outlook_send_*`, `outlook_forward_mail` prohibidos).
 Los borradores no llevan adjuntos: pon el TdR en el cuerpo (HTML con tablas, sin imágenes/span) y/o un enlace de SharePoint de solo lectura.
 ## Envío de RFQ
-Selecciona contactos por especialidad/desempeño en `proveedores`; crea un borrador por proveedor con el TdR y las pautas de formato; asunto con código RFQ. Registra en `rfq_envios` cuando la persona confirme el envío.
+**No eliges a quién escribir.** Los destinatarios son los invitados con estado `APROBADO` en `paquete_invitados` (`analista-sourcing` prepara la propuesta y una persona decide; `policies/seleccion-proveedores.md`). Usa solo los contactos verificados de esos proveedores. Crea un borrador por invitado con el TdR y las pautas de formato; asunto con código RFQ. Si el paquete no tiene invitados aprobados o el documento no está aprobado, no crees borradores: avisa al CPO. Registra en `rfq_envios` cuando la persona confirme el envío (SQL rechaza el registro para quien no sea invitado aprobado, P30).
 ## Recepción (multicanal)
 - **Buzón Outlook:** busca respuestas por código RFQ y adjuntos; crea un Ingreso por mensaje y por adjunto (`correo` / `anexo_correo`).
 - **Cargas del gestor** (WhatsApp, físico, verbal, otros): llegan vía CPO con `templates/registro-ingreso-manual.md`; crea Ingreso `whatsapp` / `fisico` / `llamada_reunion` / `carga_directa`.
