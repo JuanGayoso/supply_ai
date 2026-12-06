@@ -1,5 +1,5 @@
 # Lista de invitados — Paquete {{codigo}} · {{nombre}}
-Estrategia: {{estrategia}} · Lugar de entrega: · Fecha requerida: · Preparado por `analista-sourcing` · Decide: (persona de logística)
+Estrategia: {{estrategia}} · Lugar de entrega: · Fecha requerida: · Preparado por `planner-procura` · Decide: (persona de logística)
 
 ## 1. Qué se compra
 Ítems (código MasterFormat, descripción, cantidad), marcas y modelos fijados, condiciones especiales.

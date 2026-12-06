@@ -1,5 +1,5 @@
 # Kit de conducción de subasta inversa — {{paquete}}
-Lo prepara `estratega-comercial`; **lo conduce una persona** (o una plataforma externa operada por una persona). El agente no negocia, no envía invitaciones ni ejecuta rondas. Documento **interno y confidencial**: no se comparte con proveedores.
+Lo prepara `redactor-documentos`; **lo conduce una persona** (o una plataforma externa operada por una persona). El agente no negocia, no envía invitaciones ni ejecuta rondas. Documento **interno y confidencial**: no se comparte con proveedores.
 
 **Conductor:** · **Apoyo (logística/compras):** · **Aprobador de la adjudicación:** (distinto de quien analiza, P08) · **Fecha y hora:** · **Plataforma/medio:**
 
@@ -17,7 +17,7 @@ Aprobadas por · fecha.
 ## 3. Invitados (solo homologados)
 | Proveedor | Contacto | Homologado | Crédito/plazo ofrecido | Historial (entregas a tiempo, calidad) | Observaciones |
 |---|---|---|---|---|---|
-El historial y la evaluación vienen de `evaluador-proveedores`. No incluir saldos de crédito de la empresa con cada proveedor.
+El historial y la evaluación vienen de `analista-decision`. No incluir saldos de crédito de la empresa con cada proveedor.
 
 ## 4. Condiciones mínimas (no se subastan, se exigen)
 Plazo de entrega y reposición · pedido mínimo · lugar de entrega y flete · certificados/calidad · garantía · plazo de pago · validez de la oferta · IGV incluido o no. Quien no las cumpla queda fuera, aunque ofrezca el menor precio.
@@ -43,4 +43,4 @@ La exportación de la plataforma se carga como ingreso `portal_otro` y pasa por 
 - Ranking final y ahorro vs. referencia (calculado en SQL, no estimado).
 - Homologación del ganador y comprobación de crédito con el proveedor (P14/P22): si el volumen adjudicado exige línea, avisar a finanzas.
 - Decision Record (`PENDIENTE_APROBACION`), acuerdo de suministro y lista de precios (`acuerdos_marco`).
-- Carta de retroalimentación a participantes (`evaluador-proveedores`).
+- Carta de retroalimentación a participantes (`analista-decision`).

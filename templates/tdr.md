@@ -3,7 +3,7 @@
 ## 1. Objeto
 ## 2. Alcance y especificaciones técnicas
 [Redactar con `templates/tdr-tipo1-especialidad.md` (especialidades de diseño/subcontrato) o
-`templates/tdr-tipo2-sistema.md` (sistema/producto tecnológico o equipamiento); ver `agents/redactor-tdr/SKILL.md`
+`templates/tdr-tipo2-sistema.md` (sistema/producto tecnológico o equipamiento); ver `agents/redactor-documentos/SKILL.md`
 para el criterio de selección. Para materiales `a_medida` usar `templates/tdr-material-a-medida.md`; para `especificado_proyecto`, `templates/ficha-especificado-proyecto.md`. Los materiales `acuerdo_comercial` y `subasta_inversa` no usan este TdR: ver `templates/acuerdo-comercial.md` y `templates/paquete-subasta-inversa.md`.]
 ## 3. Ítems, unidades y cantidades
 | Ítem | Descripción/Especificación | Unid. | Cantidad |

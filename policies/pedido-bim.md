@@ -16,7 +16,8 @@ Hoja de cálculo (`templates/bom-logistico.xlsx`) que el equipo BIM extrae del m
 
 ## Codificación estándar
 - Clasificación: **MasterFormat** (código de seis dígitos, p. ej. `03 30 00`) con descripción, unidad y merma histórica en `catalogo_materiales_estandar`. Si una empresa usa otra clasificación, se mapea a esta tabla; no se mezclan dos sistemas en el mismo proyecto.
-- Un código, una descripción: el agente toma la descripción del catálogo. Los códigos nuevos los aprueba una persona (P27).
+- Un código, una descripción: la descripción, la unidad y la merma salen del catálogo. Los códigos nuevos los aprueba una persona (P26).
+- El equipo BIM entrega solo cinco datos por ítem de procura: `id_modelo`, código, cantidad neta, fecha requerida en obra y canal.
 - El nombre que usa el modelo se guarda aparte (`nombre_en_modelo`).
 
 ## Canales de abastecimiento

@@ -9,7 +9,7 @@ begin
 
   -- P29: sin revisión del BEP/IPR, todos los parámetros obligatorios figuran como faltantes
   select count(*) into n from v_bim_faltantes where proyecto_id = p;
-  if n < 10 then raise exception 'FALLO P29: faltantes esperados >= 10, obtenidos %', n using errcode='XX999'; end if;
+  if n < 5 then raise exception 'FALLO P29: faltantes esperados >= 5, obtenidos %', n using errcode='XX999'; end if;
   insert into bim_revision_bep(proyecto_id, parametro, definido, referencia)
     select p, parametro, true, 'BEP sección 5' from bim_parametros_estandar where obligatorio;
   select count(*) into n from v_bim_faltantes where proyecto_id = p;
@@ -34,7 +34,7 @@ begin
 
   select faltantes into r from v_bom_pendientes where item_id = i2;
   if not ('codigo_no_catalogado' = any(r.faltantes)) or not ('merma_pct' = any(r.faltantes)) then
-    raise exception 'FALLO P27: faltantes de T-002 = %', r.faltantes using errcode='XX999';
+    raise exception 'FALLO P26: faltantes de T-002 = %', r.faltantes using errcode='XX999';
   end if;
   select faltantes into r from v_bom_pendientes where item_id = i3;
   if r.faltantes <> array['responsable_abastecimiento'] then

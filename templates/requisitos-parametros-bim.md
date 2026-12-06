@@ -4,8 +4,8 @@ Anexo para el BEP/IPR del proyecto {{proyecto}}. Lo emite `coordinador-bim-logis
 ## 1. Resultado de la revisión
 | Parámetro | ¿Definido en el BEP/IPR? | Referencia (documento y sección) | Observación |
 |---|---|---|---|
-Parámetros obligatorios: `id_modelo`, `codigo_masterformat`, `descripcion_estandar`, `unidad`, `cantidad_neta`, `merma_pct`, `merma_origen`, `canal_abastecimiento`, `partida_cronograma`, `modalidad_entrega`.
-Parámetros recomendados: marca y modelo, proveedor sugerido, nombre del archivo de especificación, empaque, ritmo de entrega.
+Parámetros obligatorios (solo lo que únicamente el modelo sabe): `id_modelo`, `codigo_masterformat`, `cantidad_neta`, `fecha_requerida_obra`, `canal_abastecimiento`.
+Parámetros opcionales: descripción estándar, unidad y merma (salen del catálogo), partida del cronograma, modalidad de entrega, marca y modelo, proveedor sugerido, archivo de especificación, empaque, ritmo de entrega.
 
 ## 2. Lo que se pide al equipo BIM
 Para cada parámetro faltante: nombre del parámetro en el modelo, a qué categorías o tipos se aplica, quién lo llena (modelador, especialista, logística), en qué hito del modelo debe estar completo y cómo se verificará (regla de control del modelo).

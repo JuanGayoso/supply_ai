@@ -66,7 +66,7 @@ begin
   exception when raise_exception then if sqlstate = 'XX999' then raise; end if; end;
   update tdr set aprobado_por = 'Residente', aprobado_en = now() where id = td;
   select etapa into r from v_estado_paquetes where paquete_id = paq;
-  if r.etapa <> 'LISTO_PARA_BORRADORES' then raise exception 'FALLO etapa: %', r.etapa using errcode='XX999'; end if;
+  if r.etapa <> 'LISTO_PARA_ENVIAR' then raise exception 'FALLO etapa: %', r.etapa using errcode='XX999'; end if;
   begin
     insert into rfq_envios(tdr_id, proveedor_id, codigo_rfq) values (td, pc, 'RFQ-2');
     raise exception 'FALLO P30: RFQ a un proveedor no invitado' using errcode='XX999';

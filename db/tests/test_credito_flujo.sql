@@ -1,4 +1,4 @@
--- Pruebas de la proyección de crédito y las alertas (P22–P24). Corre en una transacción que se revierte.
+-- Pruebas de la proyección de crédito y las alertas (P22–P23). Corre en una transacción que se revierte.
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f db/tests/test_credito_flujo.sql
 -- Los montos son de ejemplo para la prueba.
 begin;

@@ -1,37 +1,42 @@
-# Reglas de política verificables (implementar como SQL/código; el LLM solo las consulta)
+# Reglas de política verificables
+Se implementan como SQL o código; el LLM solo las consulta. Dos tipos:
+- **Bloqueo:** protege dinero, seguridad o la integridad del dato. La acción no avanza hasta resolverla.
+- **Alerta:** informa y recomienda; no detiene el trabajo. La persona decide.
 
-| ID | Regla | Acción |
-|----|-------|--------|
-| P01 | Precio unitario > mejor precio histórico comparable (mismo ítem, ventana de fecha, volumen ajustado) + umbral % | Proponer correo de negociación |
-| P02 | Oferta omite ítems/especificaciones del TdR | Estado `NO_HOMOLOGADA`; consulta al proveedor |
-| P03 | Condición ofertada peor que `condiciones_cerradas` vigentes con ese proveedor | Alertar y proponer ajuste |
-| P04 | Recomendación basada solo en precio con diferencias relevantes en plazo/garantía/alcance | Bloquear; exigir CBA |
-| P05 | Monto adjudicado > presupuesto del paquete | Análisis de brechas obligatorio |
-| P06 | Compras al mismo proveedor/rubro en ventana corta que evitan un umbral de aprobación | Alerta de fraccionamiento |
-| P07 | Proveedor con alerta de seguridad alta sin liberar | Excluir de comparativos |
-| P08 | Mismo usuario/agente propone y aprueba | Bloquear |
-| P09 | Decision Record incompleto (sin evidencia o sin responsable) | No pasa a aprobación |
-| P10 | Cotización solo `declarado`/`provisional` en un cierre | Exigir ratificación escrita antes de aprobar |
-| P11 | Cambio sensible (banco, RUC, contacto) por WhatsApp/llamada/físico | Alerta alta + verificación por canal alterno por otra persona |
-| P12 | Conflicto de cifras entre canales | Mostrar discrepancia; no elegir automáticamente |
-| P13 | Paquete con materiales de estrategias distintas, o material sin clasificar | Bloquear (trigger SQL `trg_paquete_homogeneo`); reclasificar o dividir |
-| P14 | Compromiso de volumen o compra (B/D) que excede el crédito disponible del proveedor (`v_credito_disponible`) | Alerta; requiere aprobación de finanzas o renegociar línea/plazo |
-| P15 | Consumo real fuera de la banda del acuerdo marco (`v_consumo_vs_acuerdo`) o demanda proyectada distinta del plan vigente | Proponer revisión del acuerdo y nueva versión de `plan_demanda` |
-| P16 | Material `especificado_proyecto` sin factor de desperdicio validado, sin unidad de empaque o sin etapas de procura | No pasa a RFQ (la cantidad no es confiable) |
-| P17 | Fecha límite de decisión (`v_procura_critica`) vencida o con holgura menor al umbral | Alerta de ruta crítica al CPO y a Planning |
-| P18 | Material `especificado_proyecto` o `a_medida` sin tarjeta kanban verificada por una persona | No se libera a obra ni se cierra la recepción |
-| P19 | Equivalencia o sustitución de un material especificado sin aprobación del proyectista (`equivalencias_aprobadas`) | `NO_HOMOLOGADA`; solicitar aprobación documentada |
-| P20 | Oferta de subasta anormalmente baja vs. histórico (umbral configurable), ofertas idénticas o patrón sospechoso | Exigir sustento o muestras; alerta de compliance |
-| P21 | Subasta sin invitados homologados, sin reglas aprobadas o sin precio de referencia | No se inicia; permanece en `PREPARACION` |
-| P22 | Utilizado proyectado de la línea de crédito de un proveedor excede lo aprobado en algún mes (`v_alertas_credito`, nivel `EXCEDIDA`), o supera el umbral de riesgo (nivel `RIESGO`), incluyendo proyectos en evaluación (`PROPUESTO`) | Alerta a finanzas y logística con mes de superación, monto y proyecto detonante; proponer incremento (`incremento_minimo` / `incremento_recomendado`) o reprogramar entregas/plazos. Un proyecto `PROPUESTO` no pasa a `COMPROMETIDO` sin decisión de finanzas |
-| P23 | Línea de crédito sin corte reciente (más de 30 días) o flujo mensual sin actualizar | La proyección se marca no confiable; pedir actualización a finanzas antes de usarla en una negociación o en un cierre |
-| P24 | Compra o compromiso (B/D) con un proveedor sin línea de crédito registrada, o en moneda sin línea | Pedir la línea a finanzas; no asumir crédito ilimitado |
-| P25 | Subasta que pasa de `APROBADA` sin conductor asignado o sin kit de conducción preparado | Bloquear (CHECK SQL); completar el kit y asignar conductor |
-| P26 | BOM con ítems de procura incompletos (sin unidad, cantidad, merma y su origen, partida del cronograma o modalidad de entrega; ítems periódicos sin ritmo; ítems que no van a procura sin responsable) | No se valida la versión (trigger SQL `trg_bom_validar`, `v_bom_pendientes`); se devuelve al equipo BIM |
-| P27 | Código MasterFormat ausente o no incluido en `catalogo_materiales_estandar` | El ítem queda pendiente; la persona aprueba el alta del código o corrige |
-| P28 | Nueva versión del BOM que cambia cantidad, cronograma, especificación o canal de ítems ya paquetizados o con RFQ/OC (`v_bom_cambios.en_procura`) | Alerta con el impacto a `planner-procura` y al CPO; nada ya enviado cambia sin aprobación humana |
-| P29 | El BEP/IPR no define parámetros obligatorios del modelo (`v_bim_faltantes`) | No se toma el BOM como base de procura; se emite el pedido de ajuste al BEP/IPR (`templates/requisitos-parametros-bim.md`) |
-| P30 | RFQ o envío a un proveedor que no es invitado aprobado del paquete, o con el documento (TdR/ficha/RFQ) sin aprobar | Bloquear el registro (trigger SQL `trg_rfq_requiere_invitado`); no se crean borradores sin invitados aprobados |
-| P31 | Invitar, a un paquete `especificado_proyecto`, a un proveedor sin autorización vigente de la marca (riesgo de garantía) | Bloquear la aprobación salvo `excepcion_motivo` escrito por la persona que decide |
-| P32 | Paquete en modalidad `directa` sin una causal válida (equipo o sistema específico, marca especificada, codiseñado con el proveedor, directorio o gerencia), sin quién decide, sin motivo escrito o, en las causales técnicas, sin documento | Bloquear (CHECK SQL); la decisión la toma una persona con autoridad, distinta de quien propone |
-| P33 | Adjudicación directa con más de un proveedor aprobado, o con un proveedor que no indicó la persona | Bloquear (triggers SQL); la directa es un solo proveedor, sin panel de candidatos ni alternativas del agente |
+Los identificadores se mantienen estables: P24 y P27 se fusionaron en P23 y P26.
+
+| ID | Regla | Tipo | Acción |
+|----|-------|------|--------|
+| P01 | Precio unitario mayor que el mejor precio histórico comparable (mismo ítem, ventana de fecha, volumen ajustado) más un umbral | Alerta | Proponer texto de negociación |
+| P02 | La oferta omite ítems o especificaciones del documento del paquete | Alerta | Estado `NO_HOMOLOGADA`; consulta al proveedor |
+| P03 | Condición ofertada peor que las `condiciones_cerradas` vigentes con ese proveedor | Alerta | Alertar y proponer ajuste |
+| P04 | Recomendación solo por precio con diferencias relevantes en plazo, alcance, garantía, calidad o riesgo (ruta completa; en estándar basta la comparación simple) | Bloqueo | Exigir CBA |
+| P05 | Costo con merma superior al monto del paquete (`v_presupuesto_paquete`), o monto adjudicado mayor que el presupuesto | Alerta | Análisis de brechas |
+| P06 | Compras al mismo proveedor y rubro en ventana corta que evitan un umbral de aprobación | Alerta | Alerta de fraccionamiento |
+| P07 | Proveedor con alerta de seguridad alta sin liberar | Bloqueo | Excluir de invitados y comparativos |
+| P08 | El mismo usuario o agente propone y aprueba | Bloqueo | Bloquear; con poco personal, el aprobador es otra jefatura o la gerencia según `umbral_aprobacion_pen` |
+| P09 | Decision Record sin evidencia o sin responsable (ruta estándar y completa) | Bloqueo | No pasa a aprobación |
+| P10 | Cotización solo `declarado` o provisional en un cierre | Bloqueo | Exigir ratificación escrita antes de aprobar |
+| P11 | Cambio sensible (banco, RUC, contacto) por WhatsApp, llamada o papel | Bloqueo | No se acepta hasta verificarlo por canal alterno, por otra persona |
+| P12 | Conflicto de cifras entre canales | Alerta | Mostrar la discrepancia; no elegir |
+| P13 | Paquete con materiales de estrategias distintas, o material sin clasificar | Bloqueo | Reclasificar o dividir (trigger SQL) |
+| P14 | Compra que excede el crédito disponible del proveedor (`v_credito_disponible`) | Bloqueo | Aprobación de finanzas o renegociar línea o plazo |
+| P15 | Consumo real fuera de la banda del acuerdo marco, o demanda distinta del plan vigente | Alerta | Revisar el acuerdo y abrir nueva versión de `plan_demanda` |
+| P16 | Material especificado sin merma validada, sin unidad de empaque o sin etapas de procura | Bloqueo | No pasa a RFQ |
+| P17 | Fecha límite de decisión vencida o con holgura menor que `holgura_minima_dias` | Alerta | Ruta crítica al CPO y a Planning |
+| P18 | Material especificado o a medida sin tarjeta kanban verificada por una persona | Bloqueo | No sale a obra ni se cierra la recepción |
+| P19 | Equivalencia o sustitución de un material especificado sin aprobación del proyectista | Bloqueo | `NO_HOMOLOGADA`; pedir aprobación documentada |
+| P20 | Oferta de subasta anormalmente baja, ofertas idénticas o patrón sospechoso | Alerta | Exigir sustento o muestras; alerta de compliance |
+| P21 | Subasta sin invitados homologados, sin reglas aprobadas o sin precio de referencia | Bloqueo | No se inicia |
+| P22 | Uso proyectado de la línea mayor que lo aprobado (`EXCEDIDA`) o sobre el umbral de riesgo (`RIESGO`), incluidos los proyectos `PROPUESTO` | Alerta | A finanzas y logística con mes, monto, proyecto y incremento; un `PROPUESTO` no pasa a `COMPROMETIDO` sin decisión de finanzas |
+| P23 | Línea sin corte de más de 30 días, flujo sin actualizar, o proveedor o moneda sin línea registrada | Alerta | Proyección no confiable; pedir la línea o la actualización a finanzas; no asumir crédito ilimitado |
+| P24 | (Fusionada en P23) | — | — |
+| P25 | Subasta que pasa de `APROBADA` sin conductor o sin kit de conducción | Bloqueo | Completar el kit y asignar conductor (CHECK SQL) |
+| P26 | BOM con ítems de procura incompletos (cantidad, fecha requerida, merma si el catálogo no la tiene, ritmo de entrega) o con código ausente o fuera del catálogo `catalogo_materiales_estandar` | Bloqueo | No se valida la versión (`v_bom_pendientes`); una persona aprueba el alta de un código nuevo |
+| P27 | (Fusionada en P26) | — | — |
+| P28 | Nueva versión del BOM que cambia ítems ya paquetizados o con RFQ u OC | Alerta | Impacto a `planner-procura` y al CPO; nada enviado cambia sin aprobación |
+| P29 | El BEP/IPR no define parámetros obligatorios del modelo (`v_bim_faltantes`) | Bloqueo | No se toma el BOM como base; pedido de ajuste al BEP/IPR |
+| P30 | RFQ a un proveedor que no es invitado aprobado, o con el documento sin aprobar | Bloqueo | Bloquear el registro (trigger SQL) |
+| P31 | Invitar a un paquete especificado a un proveedor sin autorización vigente de la marca | Bloqueo | Salvo `excepcion_motivo` escrito por quien decide |
+| P32 | Paquete `directa` sin causal válida, sin quien decide, sin motivo escrito o, en las causales técnicas, sin documento | Bloqueo | Decide una persona con autoridad distinta de quien propone (CHECK SQL) |
+| P33 | Adjudicación directa con más de un proveedor aprobado o con uno que no indicó la persona | Bloqueo | Un solo proveedor, sin panel (triggers SQL) |

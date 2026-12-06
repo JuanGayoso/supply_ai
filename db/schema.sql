@@ -10,7 +10,6 @@ create type modalidad_contratacion as enum ('concurso','directa','acuerdo_marco'
 create table proyectos (
   id uuid primary key default gen_random_uuid(),
   nombre text not null,
-  proveedor_correo text default 'outlook' check (proveedor_correo in ('gmail','outlook')),
   moneda_base text default 'PEN',
   creado_en timestamptz default now()
 );
@@ -95,7 +94,7 @@ create table condiciones_cerradas (        -- acuerdos previos con el proveedor
 create table ingresos (                       -- todo lo que entra al sistema, por cualquier canal
   id uuid primary key default gen_random_uuid(),
   canal canal_ingreso not null,
-  ingresado_por text not null,                -- persona que lo cargó (gestor) o 'buzon_outlook'
+  ingresado_por text not null,                -- persona que lo cargó (gestor) o 'carga_directa'
   ingresado_en timestamptz default now(),
   remitente_declarado text, contacto_id uuid references contactos(id),
   nivel_confianza nivel_confianza default 'no_verificado',
@@ -348,7 +347,7 @@ create table criterios_aprendidos (
 -- Seguridad: activar RLS en todas las tablas antes de dar acceso a más usuarios.
 
 -- =====================================================================
--- Flujo de crédito por proveedor (P22–P24). Lo cargan finanzas/logística en el libro compartido
+-- Flujo de crédito por proveedor (P22–P23). Lo cargan finanzas/logística en el libro compartido
 -- (ver templates/libro-credito-proveedores.md); el agente analista-credito lo sincroniza aquí.
 -- Confidencial: nunca se comparte con proveedores sin aprobación humana.
 -- =====================================================================
@@ -459,17 +458,19 @@ create table catalogo_materiales_estandar (                  -- evita ambigüeda
 create table bim_parametros_estandar (                       -- parámetros que el modelo debe llevar para generar el BOM
   parametro text primary key, descripcion text not null, obligatorio boolean not null default true
 );
+-- Obligatorios mínimos: lo que solo el modelo sabe. Descripción, unidad y merma salen del catálogo.
 insert into bim_parametros_estandar(parametro, descripcion, obligatorio) values
   ('id_modelo','Identificador estable del elemento o tipo en el modelo',true),
   ('codigo_masterformat','Código estándar de clasificación (MasterFormat)',true),
-  ('descripcion_estandar','Descripción estándar según el catálogo',true),
-  ('unidad','Unidad de medida del pedido',true),
+  ('descripcion_estandar','Descripción estándar según el catálogo',false),
+  ('unidad','Unidad de medida del pedido',false),
   ('cantidad_neta','Cantidad neta cuantificada por el modelo, sin merma',true),
-  ('merma_pct','Porcentaje de merma o desperdicio propuesto',true),
-  ('merma_origen','Si la merma es propia del proyecto o estándar histórico',true),
+  ('merma_pct','Porcentaje de merma o desperdicio propuesto',false),
+  ('merma_origen','Si la merma es propia del proyecto o estándar histórico',false),
   ('canal_abastecimiento','Procura, subcontratista o cliente',true),
-  ('partida_cronograma','Vínculo a la partida del cronograma maestro',true),
-  ('modalidad_entrega','Entrega única o periódica',true),
+  ('fecha_requerida_obra','Primera fecha en que la obra necesita el material',true),
+  ('partida_cronograma','Vínculo a la partida del cronograma maestro',false),
+  ('modalidad_entrega','Entrega única o periódica',false),
   ('marca_modelo','Marca y modelo cuando el proyectista los fija',false),
   ('proveedor_sugerido','Proveedor nombrado en la especificación',false),
   ('doc_especificacion','Nombre del archivo de especificación en el CDE',false),
@@ -529,7 +530,7 @@ create table bom_items (
 );
 alter table materiales_presupuesto add column bom_item_id uuid references bom_items(id);
 
-create view v_bom_pendientes as                              -- qué le falta a cada ítem para validarse (P26, P27)
+create view v_bom_pendientes as                              -- qué le falta a cada ítem para validarse (P26: incluye el código del catálogo)
 select i.version_id, i.id as item_id, i.id_modelo, f.faltantes
 from bom_items i
 left join catalogo_materiales_estandar c on c.codigo = i.codigo_masterformat
@@ -537,26 +538,39 @@ cross join lateral (
   select array_remove(array[
     case when i.canal_abastecimiento = 'procura' and i.codigo_masterformat is null then 'codigo_masterformat' end,
     case when i.canal_abastecimiento = 'procura' and i.codigo_masterformat is not null and c.codigo is null then 'codigo_no_catalogado' end,
-    case when i.canal_abastecimiento = 'procura' and i.descripcion_estandar is null then 'descripcion_estandar' end,
-    case when i.canal_abastecimiento = 'procura' and i.unidad is null then 'unidad' end,
     case when i.canal_abastecimiento = 'procura' and coalesce(i.cantidad_neta, 0) <= 0 then 'cantidad_neta' end,
-    case when i.canal_abastecimiento = 'procura' and i.merma_pct is null then 'merma_pct' end,
-    case when i.canal_abastecimiento = 'procura' and i.merma_pct is not null and i.merma_origen is null then 'merma_origen' end,
-    case when i.canal_abastecimiento = 'procura' and i.partida_cronograma is null then 'partida_cronograma' end,
-    case when i.canal_abastecimiento = 'procura' and i.modalidad_entrega is null then 'modalidad_entrega' end,
+    case when i.canal_abastecimiento = 'procura' and i.fecha_requerida_obra is null then 'fecha_requerida_obra' end,
+    case when i.canal_abastecimiento = 'procura' and i.merma_pct is null then 'merma_pct' end,   -- se completa sola desde el catálogo; falta solo si el catálogo no la tiene
     case when i.modalidad_entrega = 'periodica' and (i.frecuencia_entrega is null or i.cantidad_por_entrega is null) then 'ritmo_entrega' end,
     case when i.canal_abastecimiento <> 'procura' and i.responsable_abastecimiento is null then 'responsable_abastecimiento' end
   ], null) as faltantes
 ) f
 where cardinality(f.faltantes) > 0;
 
-create function fn_bom_validar() returns trigger as $$        -- P26/P27: no se valida un BOM incompleto
+create function fn_bom_completar() returns trigger as $$      -- toma del catálogo lo que el equipo BIM no tiene que digitar
+declare c record;
+begin
+  select * into c from catalogo_materiales_estandar where codigo = new.codigo_masterformat;
+  if found then
+    new.descripcion_estandar := coalesce(new.descripcion_estandar, c.descripcion_estandar);
+    new.unidad := coalesce(new.unidad, c.unidad_estandar);
+    if new.merma_pct is null and c.merma_historica_pct is not null then
+      new.merma_pct := c.merma_historica_pct; new.merma_origen := 'historico';
+    end if;
+  end if;
+  new.modalidad_entrega := coalesce(new.modalidad_entrega, 'unica');
+  return new;
+end $$ language plpgsql;
+create trigger trg_bom_completar before insert or update on bom_items
+  for each row execute function fn_bom_completar();
+
+create function fn_bom_validar() returns trigger as $$        -- P26: no se valida un BOM incompleto
 declare n int;
 begin
   if new.estado in ('VALIDADA','VIGENTE') and (tg_op = 'INSERT' or old.estado not in ('VALIDADA','VIGENTE')) then
     select count(*) into n from v_bom_pendientes where version_id = new.id;
     if n > 0 then
-      raise exception 'P26/P27: la versión % del BOM tiene % ítems incompletos o con código no catalogado (ver v_bom_pendientes)', new.version, n;
+      raise exception 'P26: la versión % del BOM tiene % ítems incompletos o con código no catalogado (ver v_bom_pendientes)', new.version, n;
     end if;
     if new.validada_por is null then
       raise exception 'P26: validar un BOM requiere validada_por (persona)';
@@ -742,8 +756,190 @@ select i.paquete_id, i.proveedor_id,
   ], null) as alertas
 from paquete_invitados i join proveedores p on p.id = i.proveedor_id;
 
+-- =====================================================================
+-- Simplificación: rutas por valor y criticidad, parámetros de la empresa,
+-- preaprobación de proveedores por familia, seguimiento de pedidos y look-ahead
+-- =====================================================================
+
+create table parametros_politica (                              -- los fija la empresa; nulo = aún sin definir
+  clave text primary key, valor numeric, unidad text, descripcion text,
+  definido_por text, definido_en timestamptz
+);
+insert into parametros_politica(clave, valor, unidad, descripcion, definido_por, definido_en) values
+  ('umbral_ruta_ligera_pen',   null, 'PEN',   'Monto máximo de un pedido contra acuerdo marco para ir por ruta ligera', null, null),
+  ('umbral_ruta_completa_pen', null, 'PEN',   'Monto desde el cual un paquete va por ruta completa (CBA, Decision Record completo)', null, null),
+  ('umbral_aprobacion_pen',    null, 'PEN',   'Monto desde el cual aprueba una jefatura o gerencia y no logística', null, null),
+  ('holgura_minima_dias',      null, 'días',  'Holgura mínima antes de la fecha límite de decisión para alertar (P17)', null, null),
+  ('vigencia_preaprobacion_meses', 6, 'meses', 'Vigencia de la preaprobación de un proveedor por familia (valor inicial propuesto)', 'propuesta inicial', now());
+
+create view v_parametros_pendientes as
+select clave, descripcion from parametros_politica where valor is null;
+
+create type ruta_compra as enum ('ligera','estandar','completa');
+alter table paquetes add column ruta ruta_compra;                -- la propone planner-procura y la valida logística
+alter table paquetes add column acuerdo_marco_id uuid references acuerdos_marco(id);
+alter table paquetes add constraint ck_ruta_ligera check (ruta is distinct from 'ligera' or acuerdo_marco_id is not null);
+
+create view v_ruta_sugerida as                                   -- propuesta: la persona confirma
+select q.id as paquete_id, q.codigo, q.estrategia_procura, q.modalidad, q.monto_presupuestado,
+  case
+    when q.modalidad = 'directa' then 'completa'
+    when q.acuerdo_marco_id is not null
+         and (q.monto_presupuestado is null or lig.valor is null or q.monto_presupuestado <= lig.valor) then 'ligera'
+    when q.estrategia_procura in ('especificado_proyecto','a_medida') then 'completa'
+    when com.valor is not null and q.monto_presupuestado >= com.valor then 'completa'
+    else 'estandar'
+  end::ruta_compra as ruta_sugerida
+from paquetes q
+left join parametros_politica lig on lig.clave = 'umbral_ruta_ligera_pen'
+left join parametros_politica com on com.clave = 'umbral_ruta_completa_pen';
+
+-- Estrategia por defecto desde el código MasterFormat: planner-procura solo revisa excepciones
+alter table catalogo_materiales_estandar add column estrategia_default estrategia_procura;
+
+create function fn_aplicar_estrategia_default(p_proyecto uuid) returns int as $$
+declare n int;
+begin
+  update materiales_presupuesto m
+     set estrategia_procura = c.estrategia_default,
+         estrategia_justificacion = 'Por defecto del catálogo (' || c.codigo || '); pendiente de revisión de excepciones'
+    from bom_items b join catalogo_materiales_estandar c on c.codigo = b.codigo_masterformat
+   where m.bom_item_id = b.id and m.proyecto_id = p_proyecto
+     and m.estrategia_procura is null and c.estrategia_default is not null;
+  get diagnostics n = row_count;
+  return n;
+end $$ language plpgsql;
+
+-- Preaprobación de proveedores por familia: logística aprueba una vez, el paquete solo agrega o quita
+alter table proveedor_familias
+  add column preaprobado_por text, add column preaprobado_en date, add column preaprobado_hasta date;
+create function fn_preaprobacion_vigencia() returns trigger as $$
+begin
+  if new.preaprobado_por is not null then
+    new.preaprobado_en := coalesce(new.preaprobado_en, current_date);
+    new.preaprobado_hasta := coalesce(new.preaprobado_hasta,
+      (new.preaprobado_en + ((select valor from parametros_politica where clave = 'vigencia_preaprobacion_meses') * interval '1 month'))::date);
+  end if;
+  return new;
+end $$ language plpgsql;
+create trigger trg_preaprobacion_vigencia before insert or update on proveedor_familias
+  for each row execute function fn_preaprobacion_vigencia();
+
+create function fn_aplicar_preaprobados(p_paquete uuid) returns int as $$   -- propone como APROBADOS a los preaprobados que cubren todo el paquete
+declare r record; n int := 0; m modalidad_contratacion;
+begin
+  select modalidad into m from paquetes where id = p_paquete;
+  if m = 'directa' then return 0; end if;                          -- P33: la directa no usa panel
+  for r in
+    with codigos as (
+      select pi.material_id, b.codigo_masterformat as codigo
+      from paquete_items pi join materiales_presupuesto mp on mp.id = pi.material_id
+      join bom_items b on b.id = mp.bom_item_id
+      where pi.paquete_id = p_paquete and b.codigo_masterformat is not null
+    ), cob as (
+      select c.material_id, f.proveedor_id, f.preaprobado_por
+      from codigos c join proveedor_familias f on c.codigo like f.codigo_prefijo || '%'
+      where f.preaprobado_por is not null and f.preaprobado_hasta >= current_date
+    )
+    select cob.proveedor_id, min(cob.preaprobado_por) as por
+    from cob join proveedores p on p.id = cob.proveedor_id and p.activo and not p.revision_seguridad
+    group by cob.proveedor_id
+    having count(distinct cob.material_id) = (select count(*) from paquete_items where paquete_id = p_paquete)
+  loop
+    begin
+      insert into paquete_invitados(paquete_id, proveedor_id, origen, motivo, estado, aprobado_por, aprobado_en)
+        values (p_paquete, r.proveedor_id, 'directorio', 'Preaprobado por familia', 'APROBADO', r.por, now())
+        on conflict do nothing;
+      if found then n := n + 1; end if;
+    exception when others then
+      insert into paquete_invitados(paquete_id, proveedor_id, origen, motivo, estado)
+        values (p_paquete, r.proveedor_id, 'directorio', 'Preaprobado, pero un control lo frenó: ' || sqlerrm, 'PROPUESTO')
+        on conflict do nothing;
+    end;
+  end loop;
+  return n;
+end $$ language plpgsql;
+
+-- Seguimiento del pedido emitido: la OC se emite fuera del sistema; aquí solo se registra y se vigila
+create table pedidos (
+  id uuid primary key default gen_random_uuid(),
+  proyecto_id uuid references proyectos(id),
+  paquete_id uuid references paquetes(id),
+  proveedor_id uuid not null references proveedores(id),
+  numero_oc text not null,
+  fecha_oc date not null default current_date,
+  fecha_prometida date not null,
+  fecha_requerida_obra date,
+  cantidad_pedida numeric not null check (cantidad_pedida > 0),
+  anulado boolean not null default false,
+  registrado_por text,
+  unique (proveedor_id, numero_oc)
+);
+create table pedido_recepciones (
+  id uuid primary key default gen_random_uuid(),
+  pedido_id uuid not null references pedidos(id) on delete cascade,
+  fecha date not null default current_date,
+  cantidad numeric not null check (cantidad > 0),
+  evidencia text, observacion text, registrado_por text
+);
+
+create view v_pedidos_estado as
+select p.id as pedido_id, p.proyecto_id, p.paquete_id, p.proveedor_id, p.numero_oc,
+       p.fecha_prometida, p.fecha_requerida_obra, p.cantidad_pedida,
+       coalesce(r.recibido, 0) as cantidad_recibida, r.ultima_recepcion,
+       case when p.anulado then 'ANULADO'
+            when coalesce(r.recibido, 0) >= p.cantidad_pedida then 'RECIBIDO'
+            when coalesce(r.recibido, 0) > 0 then 'PARCIAL'
+            else 'EMITIDO' end as estado,
+       (not p.anulado and coalesce(r.recibido, 0) < p.cantidad_pedida and p.fecha_prometida < current_date) as atrasado,
+       (p.fecha_requerida_obra is not null and p.fecha_prometida > p.fecha_requerida_obra) as promesa_posterior_a_obra,
+       p.fecha_requerida_obra - p.fecha_prometida as holgura_dias
+from pedidos p
+left join lateral (select sum(cantidad) as recibido, max(fecha) as ultima_recepcion
+                   from pedido_recepciones x where x.pedido_id = p.id) r on true;
+
+create view v_otif_proveedor as                                  -- entregas completas y a tiempo; alimenta la evaluación
+select proveedor_id,
+       count(*) as pedidos_cerrados,
+       round(avg((ultima_recepcion <= fecha_prometida)::int), 3) as pct_a_tiempo,
+       round(avg((cantidad_recibida >= cantidad_pedida)::int), 3) as pct_completo
+from v_pedidos_estado where estado = 'RECIBIDO'
+group by proveedor_id;
+
+create view v_lookahead_materiales as                            -- qué material necesita la obra en las próximas 6 semanas y en qué va
+select b.id as bom_item_id, v.proyecto_id, b.id_modelo, b.descripcion_estandar, b.cantidad_neta, b.unidad,
+       b.fecha_requerida_obra, date_trunc('week', b.fecha_requerida_obra)::date as semana,
+       pq.paquete_id,
+       case when pq.paquete_id is null then 'SIN_PAQUETE'
+            when ped.n = 0 then 'SIN_PEDIDO'
+            when ped.n = ped.recibidos then 'RECIBIDO'
+            when ped.atrasados > 0 then 'ATRASADO'
+            else 'EN_CAMINO' end as estado
+from bom_items b
+join bom_versiones v on v.id = b.version_id and v.estado in ('VALIDADA','VIGENTE')
+left join lateral (select pi.paquete_id from materiales_presupuesto m join paquete_items pi on pi.material_id = m.id
+                   where m.bom_item_id = b.id limit 1) pq on true
+left join lateral (select count(*) as n, count(*) filter (where estado = 'RECIBIDO') as recibidos,
+                          count(*) filter (where atrasado) as atrasados
+                   from v_pedidos_estado e where e.paquete_id = pq.paquete_id and e.estado <> 'ANULADO') ped on true
+where b.canal_abastecimiento = 'procura'
+  and b.fecha_requerida_obra between current_date and current_date + 42;
+
+-- Presupuesto desde el inicio: el costo con merma y empaque contra el monto del paquete
+create view v_presupuesto_paquete as
+select q.id as paquete_id, q.codigo, q.monto_presupuestado,
+       round(sum(c.cantidad_compra * m.precio_unit_presup), 2) as costo_estimado_con_merma,
+       round(sum(c.cantidad_compra * m.precio_unit_presup) - q.monto_presupuestado, 2) as brecha,
+       (sum(c.cantidad_compra * m.precio_unit_presup) > q.monto_presupuestado) as supera_presupuesto
+from paquetes q
+join paquete_items pi on pi.paquete_id = q.id
+join materiales_presupuesto m on m.id = pi.material_id
+join v_cantidad_compra c on c.material_id = m.id
+where q.monto_presupuestado is not null and m.precio_unit_presup is not null
+group by q.id, q.codigo, q.monto_presupuestado;
+
 create view v_estado_paquetes as                               -- en qué etapa está cada paquete del expediente logístico
-select q.id as paquete_id, q.proyecto_id, q.codigo, q.nombre, q.estrategia_procura, q.modalidad,
+select q.id as paquete_id, q.proyecto_id, q.codigo, q.nombre, q.estrategia_procura, q.modalidad, q.ruta,
        (select count(*) from paquete_items x where x.paquete_id = q.id) as items,
        exists (select 1 from tdr t where t.paquete_id = q.id and t.aprobado_por is not null) as documento_aprobado,
        (select count(*) from paquete_invitados i where i.paquete_id = q.id and i.estado = 'APROBADO') as invitados_aprobados,
@@ -752,12 +948,13 @@ select q.id as paquete_id, q.proyecto_id, q.codigo, q.nombre, q.estrategia_procu
        (select count(*) from cotizaciones c where c.paquete_id = q.id) as cotizaciones_recibidas,
        case
          when not exists (select 1 from paquete_items x where x.paquete_id = q.id) then 'SIN_MATERIALES'
+         when q.ruta = 'ligera' then 'PEDIDO_CONTRA_ACUERDO'
          when not exists (select 1 from tdr t where t.paquete_id = q.id and t.aprobado_por is not null)
               and not exists (select 1 from paquete_invitados i where i.paquete_id = q.id and i.estado = 'APROBADO')
               then 'DOCUMENTO_Y_PROVEEDORES_PENDIENTES'
          when not exists (select 1 from tdr t where t.paquete_id = q.id and t.aprobado_por is not null) then 'DOCUMENTO_PENDIENTE'
          when not exists (select 1 from paquete_invitados i where i.paquete_id = q.id and i.estado = 'APROBADO') then 'PROVEEDORES_PENDIENTES'
-         when not exists (select 1 from rfq_envios r join tdr t on t.id = r.tdr_id where t.paquete_id = q.id) then 'LISTO_PARA_BORRADORES'
+         when not exists (select 1 from rfq_envios r join tdr t on t.id = r.tdr_id where t.paquete_id = q.id) then 'LISTO_PARA_ENVIAR'
          when not exists (select 1 from cotizaciones c where c.paquete_id = q.id) then 'RFQ_ENVIADO'
          else 'COTIZACIONES_RECIBIDAS' end as etapa
 from paquetes q;

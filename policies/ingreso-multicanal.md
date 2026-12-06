@@ -17,7 +17,7 @@ Todo ingreso, sea cual sea el canal y quien lo cargue, se convierte en un **Ingr
 | `declarado` | WhatsApp/llamada/físico de un contacto conocido, pero sin verificación técnica | Entra como cotización **provisional**; requiere confirmación escrita (correo del proveedor o firma/sello) antes de cierre |
 | `no_verificado` | Remitente/número desconocido o que no coincide con `contactos` | Cuarentena; no entra a comparativos |
 
-Cierre o adjudicación con una cotización solo `declarado` ⇒ el CPO exige **confirmación escrita** (borrador de correo al proveedor pidiendo ratificar precio, plazo y condiciones).
+Cierre o adjudicación con una cotización solo `declarado` ⇒ el CPO exige **confirmación escrita** (texto de correo al proveedor pidiendo ratificar precio, plazo y condiciones).
 
 ## Tratamiento por canal
 - **Correo/anexos:** parser de cuerpo y adjuntos (texto oculto, metadatos, hojas ocultas, comentarios, macros no ejecutadas). Adjuntos ejecutables/macros ⇒ rechazo.

@@ -27,7 +27,7 @@ RUC y razón social · contacto verificado · estado (no congelado, P07) · auto
 | Revisión de seguridad de la oferta | | `guardian-seguridad` |
 
 ## 4. Desvíos y ajustes
-Lista de diferencias con el TdR o con un precio previo mejor. Si hay, se prepara un correo de ajuste como borrador (P01–P03). No se revela a este proveedor información de otros.
+Lista de diferencias con el TdR o con un precio previo mejor. Si hay, se prepara un texto de correo de ajuste (P01–P03). No se revela a este proveedor información de otros.
 
 ## 5. Cierre
 Decision Record en estado `PENDIENTE_APROBACION` (`templates/decision-record.md`). Aprueba la persona; la OC la emite en su sistema.

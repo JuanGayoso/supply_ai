@@ -1,5 +1,5 @@
 # Libro compartido de líneas de crédito de proveedores
-Archivo único (Google Sheets) que **finanzas llena** y que **finanzas y logística leen**. Es confidencial: acceso solo a finanzas, logística y compras. El agente `analista-credito` lo lee, lo sincroniza con la base y escribe en él las alertas; no comparte nada con proveedores.
+Archivo único (Google Sheets) que **finanzas llena** y que **finanzas y logística leen**. Es confidencial: acceso solo a finanzas, logística y compras. La rutina de crédito del CPO lo lee, lo sincroniza con la base y escribe en él las alertas; no comparte nada con proveedores.
 
 ## Pestañas
 | Pestaña | Quién escribe | Contenido |
