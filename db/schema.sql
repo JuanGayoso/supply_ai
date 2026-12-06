@@ -5,6 +5,7 @@ create type severidad as enum ('baja','media','alta');
 create type canal_ingreso as enum ('correo','anexo_correo','whatsapp','llamada_reunion','fisico','portal_otro','carga_directa');
 create type nivel_confianza as enum ('verificado','declarado','no_verificado');
 create type estrategia_procura as enum ('a_medida','acuerdo_comercial','especificado_proyecto','subasta_inversa','servicio_subcontrato');
+create type modalidad_contratacion as enum ('concurso','directa','acuerdo_marco','subasta');   -- cómo se elige al proveedor
 
 create table proyectos (
   id uuid primary key default gen_random_uuid(),
@@ -29,7 +30,14 @@ create table paquetes (
   proyecto_id uuid references proyectos(id),
   codigo text not null, nombre text not null,
   estrategia_procura estrategia_procura,      -- familia de material (una sola por paquete, P13)
-  estrategia text,                            -- mecanismo: compra directa, concurso, acuerdo marco, subasta
+  modalidad modalidad_contratacion,           -- concurso: varios invitados; directa: un proveedor por decisión del proyecto o de gerencia
+  decision_directa_origen text check (decision_directa_origen in ('equipo_o_sistema_especifico','marca_especificada','codisenado_con_proveedor','directorio_o_gerencia')),
+  decision_directa_por text, decision_directa_motivo text, decision_directa_doc text, decision_directa_en timestamptz,
+  check (modalidad is distinct from 'directa'
+         or (decision_directa_origen is not null and decision_directa_por is not null and decision_directa_motivo is not null
+             and (decision_directa_origen = 'directorio_o_gerencia' or decision_directa_doc is not null))),   -- P32: causal + quién + motivo; las causales técnicas exigen documento
+  check (modalidad is distinct from 'subasta' or estrategia_procura = 'subasta_inversa'),
+  check (modalidad is distinct from 'acuerdo_marco' or estrategia_procura = 'acuerdo_comercial'),
   monto_presupuestado numeric,
   estado text default 'PLANIFICADO'
 );
@@ -638,8 +646,18 @@ create table paquete_invitados (
 );
 
 create function fn_invitado_aprobable() returns trigger as $$   -- P07, P31
-declare pr record; e estrategia_procura; faltantes text;
+declare pr record; e estrategia_procura; faltantes text; m modalidad_contratacion;
 begin
+  select modalidad into m from paquetes where id = new.paquete_id;
+  if m = 'directa' then                                         -- P33: adjudicación directa = un solo proveedor, indicado por la persona
+    if new.origen <> 'indicado_por_persona' then
+      raise exception 'P33: en una adjudicación directa el proveedor lo indica la persona (origen indicado_por_persona)';
+    end if;
+    if new.estado = 'APROBADO' and exists (select 1 from paquete_invitados x
+        where x.paquete_id = new.paquete_id and x.estado = 'APROBADO' and x.proveedor_id <> new.proveedor_id) then
+      raise exception 'P33: una adjudicación directa admite un solo proveedor aprobado';
+    end if;
+  end if;
   if new.estado <> 'APROBADO' then return new; end if;
   select activo, revision_seguridad, razon_social into pr from proveedores where id = new.proveedor_id;
   if not pr.activo or pr.revision_seguridad then
@@ -661,6 +679,16 @@ begin
 end $$ language plpgsql;
 create trigger trg_invitado_aprobable before insert or update on paquete_invitados
   for each row execute function fn_invitado_aprobable();
+
+create function fn_modalidad_directa() returns trigger as $$   -- P33: no pasar a directa con varios invitados aprobados
+begin
+  if new.modalidad = 'directa' and (select count(*) from paquete_invitados where paquete_id = new.id and estado = 'APROBADO') > 1 then
+    raise exception 'P33: el paquete tiene más de un invitado aprobado; una adjudicación directa admite uno solo';
+  end if;
+  return new;
+end $$ language plpgsql;
+create trigger trg_modalidad_directa before update of modalidad on paquetes
+  for each row execute function fn_modalidad_directa();
 
 create function fn_rfq_requiere_invitado() returns trigger as $$   -- P30: el RFQ solo va a invitados aprobados
 declare pq uuid; ap text;
@@ -715,7 +743,7 @@ select i.paquete_id, i.proveedor_id,
 from paquete_invitados i join proveedores p on p.id = i.proveedor_id;
 
 create view v_estado_paquetes as                               -- en qué etapa está cada paquete del expediente logístico
-select q.id as paquete_id, q.proyecto_id, q.codigo, q.nombre, q.estrategia_procura,
+select q.id as paquete_id, q.proyecto_id, q.codigo, q.nombre, q.estrategia_procura, q.modalidad,
        (select count(*) from paquete_items x where x.paquete_id = q.id) as items,
        exists (select 1 from tdr t where t.paquete_id = q.id and t.aprobado_por is not null) as documento_aprobado,
        (select count(*) from paquete_invitados i where i.paquete_id = q.id and i.estado = 'APROBADO') as invitados_aprobados,

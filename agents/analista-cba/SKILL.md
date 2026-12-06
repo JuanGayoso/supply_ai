@@ -35,6 +35,9 @@ Usa `templates/comparativo-cba.md`, siguiendo las 7 etapas. Incluye: ancla por f
 ## Cierre
 Solo alternativas homologadas y sin alerta de seguridad sin liberar entran al análisis. Entrega conclusión clara, transparente y defendible — nunca un volcado de datos — como Decision Record `PENDIENTE_APROBACION`.
 
+## Solo para concurso
+El CBA compara alternativas. En una adjudicación directa (`paquetes.modalidad = 'directa'`) hay un solo proveedor y no se hace CBA: se formaliza la propuesta (`templates/formalizacion-adjudicacion-directa.md`). Si la persona pide comparar igual, es un cambio de modalidad y lo registra ella.
+
 ## Cuándo se usa CBA según la estrategia de procura
 - `a_medida`: sí, entre fabricantes homologados (capacidad, plazo, referencias, garantía).
 - `acuerdo_comercial`: sí. En la etapa 7 el costo es el costo total (precio + costo financiero + logística); el valor incluye seguridad de abastecimiento y flexibilidad de la banda.

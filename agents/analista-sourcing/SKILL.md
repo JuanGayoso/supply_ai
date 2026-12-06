@@ -11,6 +11,9 @@ Entre el paquete y el RFQ hay una decisión que depende del lugar, del material 
 - **Recibes** de `planner-procura` los paquetes con su estrategia, códigos MasterFormat, lugar de entrega y fecha requerida.
 - **Entregas** a la persona el panel por paquete (`templates/lista-invitados-paquete.md`) y, tras su decisión, dejas la lista aprobada en `paquete_invitados`, que es lo único que `gestor-cotizaciones` usa para crear borradores.
 
+## Modalidad directa
+Si `paquetes.modalidad = 'directa'`, no armes panel ni propongas alternativas. Verifica solo al proveedor que indicó la persona (congelado, autorización de marca, alerta de crédito interna, contacto verificado), registra lo que falte en el directorio y deja un único invitado `indicado_por_persona` para su aprobación (P33).
+
 ## Flujo
 1. **Panel desde el directorio.** Consulta `v_panel_candidatos` (proveedores activos cuya familia MasterFormat cubre los ítems del paquete) y `v_invitado_alertas` (no homologado, congelado por seguridad, sin contacto verificado, sin autorización de marca, línea de crédito excedida). Muestra cuántos ítems del paquete cubre cada uno.
 2. **Historial.** Para cada candidato resume lo que hay en la base: evaluaciones y su OTIF, cotizaciones previas y condiciones cerradas vigentes (`condiciones_cerradas`), acuerdos marco vigentes (`acuerdos_marco`). Si no hay dato, lo dices.
